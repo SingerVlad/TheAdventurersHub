@@ -80,7 +80,7 @@ Para iniciar Flask o Gunicorn manualmente desde otro punto de entrada, ejecuta p
 `python -m flask --app app preparar-indices`. Docker Compose y `python app.py` ya lo ejecutan.
 
 ### 1. Requisitos Previos
-- **Python 3.11+**
+- **Python 3.12**
 - **Node.js 20+** y **npm**
 - **MongoDB** ejecutándose localmente (`mongodb://localhost:27017`)
 
@@ -158,3 +158,7 @@ npm run dev
    - Asegurar que no se suban archivos `.env`, `.venv/` ni bases de datos locales.
    - Ejecutar `npm run lint` y `npm run build` dentro de `frontend/`.
 4. **Abrir Pull Request en GitHub hacia `develop`** completando la plantilla automática y esperar a que pasen las validaciones de GitHub Actions (`CI`).
+
+## Estado técnico
+
+Consulta la [matriz del estado real de main](docs/estado-main.md) para ver el código integrado, los PR en revisión y las pruebas pendientes.
