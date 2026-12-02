@@ -5,14 +5,20 @@ import RegisterForm from './components/RegisterForm';
 import Dashboard from './components/Dashboard';
 import Gallery from './components/Gallery';
 import IALab from './components/IALab';
+import Checkout from './components/Checkout';
 import CampaignDetails from './components/CampaignDetails';
 import { useAuthStore } from './store/authStore';
 import { api, setCsrfToken } from './api';
 
 function App() {
-  const [showLogin, setShowLogin] = useState(false);
+  const [paymentReturn, setPaymentReturn] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return { orderCode: params.get('pago_orden'), returnError: params.has('pago_error') };
+  });
+  const hasPaymentReturn = Boolean(paymentReturn.orderCode || paymentReturn.returnError);
+  const [showLogin, setShowLogin] = useState(hasPaymentReturn);
   const [showRegister, setShowRegister] = useState(false);
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(hasPaymentReturn ? 'checkout' : 'dashboard');
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const { isAuthenticated, logout, setAuthenticated } = useAuthStore();
@@ -52,7 +58,17 @@ function App() {
     setSelectedCampaignId(null);
     setShowLogin(false);
     setShowRegister(false);
+    clearPaymentReturn();
   };
+
+  function clearPaymentReturn() {
+    const url = new URL(window.location.href);
+    for (const parameter of ['pago_orden', 'pago_error', 'estado']) {
+      url.searchParams.delete(parameter);
+    }
+    window.history.replaceState(window.history.state, '', url);
+    setPaymentReturn({ orderCode: null, returnError: false });
+  }
 
   if (!authReady) {
     return <main className="min-h-screen bg-fantasy-dark flex items-center justify-center text-fantasy-paper">Cargando sesión...</main>;
@@ -68,7 +84,7 @@ function App() {
             <Sword className="text-fantasy-gold w-6 h-6" />
             <span className="font-bold text-fantasy-gold tracking-widest uppercase text-sm">Adventurer's Hub</span>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
             <button 
                 onClick={handleBackToDashboard}
                 className={`flex items-center gap-2 text-sm font-bold uppercase transition-colors ${activeTab === 'dashboard' ? 'text-fantasy-gold' : 'text-fantasy-paper hover:text-fantasy-gold'}`}
@@ -86,6 +102,12 @@ function App() {
                 className={`flex items-center gap-2 text-sm font-bold uppercase transition-colors ${activeTab === 'ialab' ? 'text-fantasy-gold' : 'text-fantasy-paper hover:text-fantasy-gold'}`}
             >
                 <Settings size={18} /> IA Lab
+            </button>
+            <button
+                onClick={() => { clearPaymentReturn(); setActiveTab('checkout'); }}
+                className={`text-sm font-bold uppercase ${activeTab === 'checkout' ? 'text-fantasy-gold' : 'text-fantasy-paper hover:text-fantasy-gold'}`}
+            >
+                Suscripción
             </button>
             <button 
                 onClick={handleLogout}
@@ -148,6 +170,8 @@ function App() {
             ) : (
               <Dashboard onSelectCampaign={(id) => setSelectedCampaignId(id)} />
             )
+          ) : activeTab === 'checkout' ? (
+            <Checkout key={paymentReturn.orderCode || (paymentReturn.returnError ? 'return-error' : 'plans')} {...paymentReturn} />
           ) : activeTab === 'ialab' ? (
             <IALab />
           ) : (
