@@ -8,7 +8,7 @@
 | **Equipo de Proyecto** | Kevin Chacón (PO / UI-UX), Arturo Palomera (SM / Backend & Infraestructura), Luciano Pijoan (Datos & Campañas), David Bravo (QA & Seguridad) |
 | **Rama Base Auditada** | `origin/develop` (commit de referencia `9fabada`) |
 | **Fecha de Emisión** | 02 de diciembre de 2026 |
-| **Estado del Documento** | Pendiente de Aprobación Formal del Product Owner |
+| **Estado del Documento** | **APROBADO** por Product Owner — Kevin Chacón (02 de diciembre de 2026) |
 
 ---
 
@@ -237,19 +237,19 @@ flowchart LR
 ### 4.3 Acta de Decisión y Aprobación Formal del Product Owner
 
 > [!IMPORTANT]
-> Esta sección formaliza la decisión de alcance y arquitectura del Product Owner para desbloquear las tarjetas dependientes de UI (`02`), Modelo de Datos (`03`), Seguridad/Moderación (`05`), Entorno/Foundry (`07`), Documentación (`08`), Plan de Pruebas (`09`) e Informe Final (`15`).
+> Con fecha **02 de diciembre de 2026**, el Product Owner (**Kevin Chacón**) aprueba formalmente las definiciones de alcance, modelo comercial y arquitectura detalladas a continuación, habilitando la ejecución de las tarjetas dependientes de UI (`02`), Modelo de Datos (`03`), Seguridad/Moderación (`05`), Entorno/Foundry (`07`), Documentación (`08`), Plan de Pruebas (`09`) e Informe Final (`15`).
 
-**Opciones de gobernanza sometidas a ratificación del Product Owner:**
+**Decisiones de gobernanza ratificadas y aprobadas por el Product Owner:**
 
-- [ ] **Decisión 1 — Modelo Operativo Híbrido (On-Premise + Conectores Externos):** Se aprueba que el núcleo de gestión de campañas, sesiones, galería, moderación anti-spoiler y sincronización con Foundry VTT opere **100% On-Premise / LAN sin requerir Internet**, mientras que la **generación con IA (Groq / Hugging Face)** y la **compra del Pase Aventurero Total (Flow)** operen como módulos conectados a Internet con **desactivación controlada sin conexión** y formulario manual de respaldo.
-- [ ] **Decisión 2 — Regla Comercial del «Pase Aventurero Total» (\$1.490 CLP / 30 días):** Se aprueba mantener las funciones nucleares de campañas, unión por código, galería y Foundry VTT **gratuitas para toda cuenta registrada**, vinculando el Pase Aventurero Total al acceso (o cuota ampliada) del **Laboratorio de IA (IA Lab)**, manteniendo vigencia verificable localmente en MongoDB una vez acreditado el pago.
-- [ ] **Decisión 3 — Alcance de Cierre de Versión respecto a Matchmaking y Moderación:**
-  - *Opción A (Recomendada por Análisis Técnico para proteger fechas de entrega):* Priorizar en `Must`/`Should` el cierre completo de UI Flow, creación manual offline, corrección de bugs (`CampaignCard`, ruta duplicada `/api/perfil`, volumen Foundry VTT), purga por DM en su mesa y rol básico Administrador/Reportes; dejando el **Matchmaking abierto con postulaciones (`RF-09`)** documentado como alcance `Could` / Fase evolutiva v1.1.
-  - *Opción B:* Incluir un MVP mínimo de `campanas` públicas + postulaciones dentro de la iteración actual asumiendo incremento de alcance en tarjetas `02`, `03`, `05` y `09`.
+- [x] **Decisión 1 — Arquitectura Núcleo Soberano On-Premise / Sin Internet + Conectores Externos (`APROBADA`):** Se aprueba que el núcleo de gestión de campañas, sesiones, galería, moderación anti-spoiler, verificación local de vigencia y sincronización con Foundry VTT opere **100% On-Premise / LAN sin requerir Internet**, mientras que la **generación con IA (Groq / Hugging Face / Google GenAI)** y la **compra/renovación del Pase Aventurero Total (Flow)** operen como conectores externos con **degradación controlada sin conexión** y **respaldo de carga manual offline** (creación manual de NPCs y subida local de retratos PNG).
+- [x] **Decisión 2 — Regla Comercial del «Pase Aventurero Total» (\$1.490 CLP / 30 días) (`APROBADA`):** Se aprueba mantener las funciones nucleares de campañas, unión por código, galería y sincronización con Foundry VTT **gratuitas para toda cuenta registrada**, vinculando el **Pase Aventurero Total** a los **beneficios y cuota ampliada del Laboratorio de IA (IA Lab)**, manteniendo vigencia verificable localmente en MongoDB una vez acreditado el pago.
+- [x] **Decisión 3 — Opción A de Recorte de Alcance (`APROBADA`):**
+  - **[x] Opción A (Aprobada para cierre actual — v1.0):** Priorizar la resolución de las brechas **`P0` y `P1`** (UI Flow/Perfil, *enforcement* de suscripción en IA Lab, modo manual offline, corrección de `CampaignCard.jsx` y ruta duplicada `/api/perfil`, volumen compartido Foundry VTT, purga/moderación DM y rol básico Administrador/Reportes), dejando el **directorio público de matchmaking/postulaciones (`RF-09`)** planificado formalmente como **evolutivo `v1.1` (`Could`)**.
+  - **[ ] Opción B (Diferida a v1.1):** Incluir `campanas` públicas + postulaciones dentro de la iteración actual.
 
 | Rol | Nombre | Decisión (`Aprobado` / `Aprobado con observaciones`) | Opción Alcance (`A` / `B`) | Fecha y Firma / Marca de Conformidad |
 | :--- | :--- | :---: | :---: | :--- |
-| **Product Owner (PO)** | **Kevin Chacón** | `[ ] Aprobado` · `[ ] Con obs.` | `[ ] Opción A` · `[ ] Opción B` | Fecha: `____/____/2026` — Firma: `____________________` |
+| **Product Owner (PO)** | **Kevin Chacón** | `[x] Aprobado` · `[ ] Con obs.` | `[x] Opción A` · `[ ] Opción B` | Fecha: `02/12/2026` — Conformidad: `APROBADO — Kevin Chacón (Product Owner)` |
 
 ---
 
@@ -284,7 +284,7 @@ La siguiente tabla consolida todas las brechas detectadas al contrastar los requ
 | **GAP-13** | **Cobertura de pruebas automatizadas concentrada en seguridad base y pagos Flow:** `tests/` cuenta con pruebas exhaustivas para seguridad HTTP/JWT/CSRF (`test_security.py`) y pagos Flow (`test_flow_pagos.py`), pero faltan pruebas unitarias/integración automatizadas para creación/unión de campañas, moderación anti-spoiler de assets, borrado físico en `FOUNDRY_DATA_PATH` y mocks de `IALab`. | `tests/test_security.py`, `tests/test_flow_pagos.py` | **P1** | `09 plan de pruebas`, `15 informe` |
 | **GAP-14** | **Falta de gestión del ciclo de vida de campañas y sesiones de usuario:** No existen rutas ni pantallas para editar o eliminar campañas, regenerar códigos de invitación comprometidos, expulsar jugadores, salir voluntariamente de una campaña o revocar sesiones JWT antes de su expiración de 30 minutos. | `app.py`, `docs/security-hardening.md` | **P2** | `02 UI`, `03 modelo`, `05 seguridad/moderación` |
 | **GAP-15** | **Migración modular pendiente de dominios `campaigns`, `assets` e `ia` fuera de `app.py`:** `auth` y `pagos` ya siguen la arquitectura modular bajo `backend/app/`, pero campañas, assets e integraciones IA permanecen acoplados en `app.py`, y el frontend mantiene componentes planos en `frontend/src/components/` en vez de `frontend/src/features/<dominio>/`. | `app.py`, `docs/architecture.md`, `AGENTS.md` | **P2** | `05 seguridad/moderación`, `08 documentación final`, `15 informe` |
-| **GAP-16** | **Ausencia de Matchmaking abierto y postulaciones a campañas (`RF-09`):** Actualmente solo es posible ingresar conociendo previamente el `codigo_invitacion`. No existe exploración de mesas públicas, cupos máximos ni flujo de postulación/aceptación. | `app.py`, `frontend/src/components/Dashboard.jsx` | **P2** *(sujeto a Decisión 3 del PO)* | `02 UI`, `03 modelo`, `05 seguridad/moderación`, `09 plan de pruebas` |
+| **GAP-16** | **Ausencia de Matchmaking abierto y postulaciones a campañas (`RF-09`):** Actualmente solo es posible ingresar conociendo previamente el `codigo_invitacion`. No existe exploración de mesas públicas, cupos máximos ni flujo de postulación/aceptación. | `app.py`, `frontend/src/components/Dashboard.jsx` | **P2** *(diferido a evolutivo `v1.1` según Opción A aprobada por el PO)* | `02 UI`, `03 modelo`, `05 seguridad/moderación`, `09 plan de pruebas` |
 
 ---
 
@@ -295,7 +295,7 @@ La siguiente tabla consolida todas las brechas detectadas al contrastar los requ
    - Corregir lectura de `campaign.rol` en `CampaignCard.jsx` (`GAP-03`) y remover dependencia remota de `transparenttextures.com` en `Gallery.jsx` (`GAP-11`).
    - Incorporar modo de creación manual de NPC y subida local de retrato PNG para operación sin Internet (`GAP-06`), además de mostrar al jugador el estado de moderación de sus propios aportes.
 2. **Hacia Tarjeta `03 modelo` (Modelo de Datos e Índices MongoDB):**
-   - Documentar y consolidar el modelo real de **7 colecciones** (`usuarios`, `campanas`, `assets`, `logs_generacion`, `rate_limits`, `ordenes`, `transacciones_pago`), más colección `reportes` (`GAP-08`, `GAP-12`) y `postulaciones` si el PO selecciona la Opción B (`GAP-16`).
+   - Documentar y consolidar el modelo real de **7 colecciones** (`usuarios`, `campanas`, `assets`, `logs_generacion`, `rate_limits`, `ordenes`, `transacciones_pago`), más colección `reportes` (`GAP-08`, `GAP-12`), dejando `postulaciones` documentada como extensión evolutiva `v1.1` (`GAP-16`).
    - Incorporar `rol_sistema` y `estado_cuenta` en `usuarios` (`GAP-08`), estandarizar fechas UTC en `assets` (`GAP-09`) y agregar índices secundarios en `campanas` y `assets` (`GAP-10`).
 3. **Hacia Tarjeta `05 seguridad/moderación` (Seguridad, RBAC y Reglas de Negocio):**
    - Eliminar ruta duplicada `/api/perfil` en `app.py` (`GAP-04`), restringir `/api/ia/diagnostico` a rol Administrador (`GAP-08`) y auditar `npc-rapido` en `logs_generacion` (`GAP-09`).
