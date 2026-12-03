@@ -45,6 +45,23 @@ class InMemoryCollection:
             solo_texto = filtro.get(keys) == {"$type": "string"}
             self.unique_fields.add((keys, bool(kwargs.get("sparse", False)), solo_texto))
 
+    def index_information(self):
+        return {
+            options.get("name", f"{keys}_1"): {"key": [(keys, 1)], **options}
+            for keys, options in self.indexes
+            if isinstance(keys, str)
+        }
+
+    def drop_index(self, name):
+        index = self.index_information()[name]
+        keys = index["key"][0][0]
+        self.indexes = [
+            (fields, options)
+            for fields, options in self.indexes
+            if options.get("name", f"{fields}_1") != name
+        ]
+        self.unique_fields.discard((keys, True, False))
+
     def _matches(self, doc, query):
         if not query:
             return True
@@ -688,6 +705,7 @@ class FlowPagosTests(unittest.TestCase):
                 self.fake_db.usuarios.indexes,
             )
     def test_crea_dos_ordenes_con_un_token_nulo_heredado(self):
+        self.fake_db.ordenes.create_index("flow_token", unique=True, sparse=True)
         self.fake_db.ordenes.insert_one({
             "orden_comercio": "ORDEN_HEREDADA",
             "flow_token": None,
@@ -729,6 +747,9 @@ class FlowPagosTests(unittest.TestCase):
             )
             self.assertEqual(segunda.status_code, 201, segunda.get_data(as_text=True))
 
+        indices = self.fake_db.ordenes.index_information()
+        self.assertNotIn("flow_token_1", indices)
+        self.assertIn("flow_token_unique_partial", indices)
         self.assertNotEqual(
             primera.json["orden_comercio"],
             segunda.json["orden_comercio"],
