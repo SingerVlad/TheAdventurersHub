@@ -41,7 +41,9 @@ class InMemoryCollection:
     def create_index(self, keys, **kwargs):
         self.indexes.append((keys, kwargs))
         if isinstance(keys, str) and kwargs.get("unique"):
-            self.unique_fields.add((keys, bool(kwargs.get("sparse", False))))
+            filtro = kwargs.get("partialFilterExpression", {})
+            solo_texto = filtro.get(keys) == {"$type": "string"}
+            self.unique_fields.add((keys, bool(kwargs.get("sparse", False)), solo_texto))
 
     def _matches(self, doc, query):
         if not query:
@@ -87,9 +89,12 @@ class InMemoryCollection:
 
     def _check_unique(self, candidate, ignore_id=None):
         for entry in self.unique_fields:
-            field, sparse = entry if isinstance(entry, tuple) else (entry, False)
+            field, sparse, *options = entry if isinstance(entry, tuple) else (entry, False)
+            solo_texto = bool(options and options[0])
             val = candidate.get(field)
             if sparse and field not in candidate:
+                continue
+            if solo_texto and not isinstance(val, str):
                 continue
             for existing in self.docs:
                 if ignore_id is not None and existing.get("_id") == ignore_id:
@@ -98,6 +103,7 @@ class InMemoryCollection:
                     continue
                 if existing.get(field) == val:
                     raise DuplicateKeyError(f"Duplicate key on {field}")
+
 
     def _apply_update_ops(self, target, update, is_insert=False):
         if is_insert and "$setOnInsert" in update:

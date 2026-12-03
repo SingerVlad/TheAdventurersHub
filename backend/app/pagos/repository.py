@@ -14,7 +14,11 @@ def asegurar_indices_pagos():
     if _pagos_indices_listos:
         return
     mongo.db.ordenes.create_index("orden_comercio", unique=True)
-    mongo.db.ordenes.create_index("flow_token", unique=True, sparse=True)
+    mongo.db.ordenes.create_index("flow_token",
+        name="flow_token_unique_partial",
+        unique=True,
+        partialFilterExpression={"flow_token": {"$type": "string"}},
+    )
     mongo.db.ordenes.create_index([("usuario_id", 1), ("fecha_creacion", -1)])
     mongo.db.ordenes.create_index(
         [("requiere_reconciliacion", 1), ("activacion_estado", 1)]
