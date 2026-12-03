@@ -89,10 +89,12 @@ class InMemoryCollection:
         for entry in self.unique_fields:
             field, sparse = entry if isinstance(entry, tuple) else (entry, False)
             val = candidate.get(field)
-            if sparse and val is None:
+            if sparse and field not in candidate:
                 continue
             for existing in self.docs:
                 if ignore_id is not None and existing.get("_id") == ignore_id:
+                    continue
+                if sparse and field not in existing:
                     continue
                 if existing.get(field) == val:
                     raise DuplicateKeyError(f"Duplicate key on {field}")
@@ -679,6 +681,52 @@ class FlowPagosTests(unittest.TestCase):
                 ("email", {"unique": True, "sparse": True}),
                 self.fake_db.usuarios.indexes,
             )
+    def test_crea_dos_ordenes_con_un_token_nulo_heredado(self):
+        self.fake_db.ordenes.insert_one({
+            "orden_comercio": "ORDEN_HEREDADA",
+            "flow_token": None,
+        })
+
+        mock_flow = MagicMock()
+        sandbox_url = "https://sandbox.flow.cl/app/web/pay.php"
+        mock_flow.create_payment.side_effect = [
+            {
+                "url": sandbox_url,
+                "token": "TOK_REGRESION_1",
+                "flow_order": 9001,
+                "redirect_url": f"{sandbox_url}?token=TOK_REGRESION_1",
+            },
+            {
+                "url": sandbox_url,
+                "token": "TOK_REGRESION_2",
+                "flow_order": 9002,
+                "redirect_url": f"{sandbox_url}?token=TOK_REGRESION_2",
+            },
+        ]
+
+        with (
+            patch.object(application.mongo, "db", self.fake_db),
+            patch("backend.app.pagos.repository._pagos_indices_listos", False),
+            patch("backend.app.pagos.routes._get_flow_client", return_value=mock_flow),
+        ):
+            primera = self.client.post(
+                "/api/pagos/flow/iniciar",
+                json={"plan_id": PLAN_PASE_AVENTURERO_ID},
+                headers=self.auth_headers(),
+            )
+            self.assertEqual(primera.status_code, 201, primera.get_data(as_text=True))
+
+            segunda = self.client.post(
+                "/api/pagos/flow/iniciar",
+                json={"plan_id": PLAN_PASE_AVENTURERO_ID},
+                headers=self.auth_headers(),
+            )
+            self.assertEqual(segunda.status_code, 201, segunda.get_data(as_text=True))
+
+        self.assertNotEqual(
+            primera.json["orden_comercio"],
+            segunda.json["orden_comercio"],
+        )
 
     def test_flujo_completo_confirmacion_idempotencia_y_retorno_303(self):
         mock_flow = MagicMock()
