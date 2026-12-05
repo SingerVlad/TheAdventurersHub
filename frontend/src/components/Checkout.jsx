@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 
+const reconciliationMessage = 'Estamos verificando y activando tu Pase Aventurero Total con Flow.';
+const validityFormatter = new Intl.DateTimeFormat('es-CL', {
+  dateStyle: 'long',
+  timeStyle: 'short',
+  timeZone: 'America/Santiago',
+});
+
+const returnErrorMessages = new Map([
+  ['token_invalido', 'No recibimos un identificador válido desde la pasarela de pagos. Revisa el estado de tu suscripción en tu perfil.'],
+  ['verificacion_pendiente', 'La confirmación con Flow sigue en verificación. Consulta tu perfil en unos segundos para ver el estado actualizado de tu pase.'],
+  ['orden_no_encontrada', 'No encontramos una orden de compra asociada a esta transacción.'],
+]);
+
 const paymentMessages = {
   pendiente: 'El pago está pendiente de confirmación.',
-  en_proceso: 'El servidor está verificando el pago.',
+  en_proceso: reconciliationMessage,
+  en_reconciliacion: reconciliationMessage,
   pagada: 'El servidor confirmó el pago.',
   rechazada: 'El pago fue rechazado.',
   anulada: 'El pago fue cancelado.',
@@ -80,6 +94,13 @@ export default function Checkout({ orderCode, returnError }) {
     }
   }
 
+  const paymentApplied = order?.estado === 'pagada' && order.activacion_estado === 'aplicada';
+  const displayState = order?.estado === 'pendiente' && order.requiere_reconciliacion
+    ? 'en_reconciliacion'
+    : order?.estado;
+  const validity = paymentApplied && [order.vigencia_otorgada_hasta, order.suscripcion_activa_hasta]
+    .find((value) => typeof value === 'string' && Number.isFinite(Date.parse(value)));
+
   return (
     <section className="my-8 w-full max-w-lg rounded-xl border border-fantasy-wood bg-gray-900 p-6 text-fantasy-paper">
       <h1 className="mb-4 text-2xl font-bold text-fantasy-gold">
@@ -88,15 +109,21 @@ export default function Checkout({ orderCode, returnError }) {
       {loading && <p role="status">{orderCode ? 'Consultando la orden…' : 'Cargando planes…'}</p>}
       {error && <p role="alert" className="my-3 text-red-300">{error}</p>}
       {!loading && returnError && !orderCode && (
-        <p role="alert">No se pudo verificar el retorno de Flow. Si ya iniciaste un pago, verifica su estado antes de volver a comprar.</p>
+        <p role="alert">
+          {returnErrorMessages.get(returnError) ??
+            'No se pudo verificar el retorno de Flow. Si ya iniciaste un pago, verifica su estado antes de volver a comprar.'}
+        </p>
       )}
       {!loading && !error && order && (
         <div role="status">
           <p className="font-bold">
-            {paymentMessages[order.estado] || 'El estado del pago todavía no está disponible.'}
+            {paymentMessages[displayState] || 'El estado del pago todavía no está disponible.'}
           </p>
           {order.estado === 'pagada' && order.activacion_estado !== 'aplicada' && (
             <p>La activación de la suscripción sigue pendiente.</p>
+          )}
+          {validity && (
+            <p>Vigencia hasta el <time dateTime={validity}>{validityFormatter.format(new Date(validity))}</time> (hora de Chile).</p>
           )}
           <p className="mt-2 break-all text-sm">Orden {order.orden_comercio}</p>
         </div>

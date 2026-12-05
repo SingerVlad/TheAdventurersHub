@@ -13,7 +13,7 @@ import { api, setCsrfToken } from './api';
 function App() {
   const [paymentReturn, setPaymentReturn] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return { orderCode: params.get('pago_orden'), returnError: params.has('pago_error') };
+    return { orderCode: params.get('pago_orden'), returnError: params.has('pago_error') ? params.get('pago_error') || 'error_retorno' : null };
   });
   const hasPaymentReturn = Boolean(paymentReturn.orderCode || paymentReturn.returnError);
   const [showLogin, setShowLogin] = useState(hasPaymentReturn);
@@ -67,7 +67,7 @@ function App() {
       url.searchParams.delete(parameter);
     }
     window.history.replaceState(window.history.state, '', url);
-    setPaymentReturn({ orderCode: null, returnError: false });
+    setPaymentReturn({ orderCode: null, returnError: null });
   }
 
   if (!authReady) {
