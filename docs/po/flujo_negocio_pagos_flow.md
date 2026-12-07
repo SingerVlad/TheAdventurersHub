@@ -131,7 +131,7 @@ Cuando `/api/pagos/flow/retorno` redirige al navegador (`303 See Other`) sin pod
 ### 4.2 Regla de Orden Única, Prevención de Doble Cobro e Idempotencia
 
 1. **Identificador único por cada intención de pago (`orden_comercio`):**
-   - Cada llamada válida a `POST /api/pagos/flow/iniciar` genera una nueva orden independiente con formato estricto `AH-YYYYMMDDHHMMSS-HEX8` (patrón `^AH-\d{14}-[A-F0-9]{8}$`), respaldada por índice único en `ordenes.orden_comercio` e índice único `sparse` en `ordenes.flow_token`.
+   - Cada llamada válida a `POST /api/pagos/flow/iniciar` genera una nueva orden independiente con formato estricto `AH-YYYYMMDDHHMMSS-HEX8` (patrón `^AH-\d{14}-[A-F0-9]{8}$`), respaldada por índice único en `ordenes.orden_comercio` e índice único parcial en `ordenes.flow_token` (`partialFilterExpression: {"flow_token": {"$type": "string"}}`), retirando al iniciar el índice `sparse` heredado cuando exista.
    - Nunca se reutiliza un `orden_comercio` rechazado, anulado o fallido para un nuevo cobro; un reintento del usuario crea una nueva orden trazable de forma independiente.
 2. **Idempotencia estricta ante webhooks repetidos o colisión con `/retorno`:**
    - Flow puede reenviar `POST /api/pagos/flow/confirmacion` múltiples veces o dispararlo en el mismo instante en que el navegador del usuario llega a `/api/pagos/flow/retorno`.
