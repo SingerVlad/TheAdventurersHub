@@ -130,7 +130,6 @@ def iniciar_pago_suscripcion(usuario_actual, datos, flow_client, config, ahora=N
         "requiere_reconciliacion": False,
         "suscripcion_aplicada": False,
         "vigencia_base_previa": None,
-        "flow_token": None,
         "ultimo_token_flow": None,
         "flow_orden": None,
         "flow_status": 1,
