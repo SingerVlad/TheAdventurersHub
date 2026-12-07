@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from pymongo import ReturnDocument
+from pymongo.errors import OperationFailure
 
 from backend.app.auth.service import normalize_utc_datetime
 from backend.app.extensions import mongo
@@ -13,10 +14,30 @@ def asegurar_indices_pagos():
     global _pagos_indices_listos
     if _pagos_indices_listos:
         return
-    mongo.db.ordenes.create_index("orden_comercio", unique=True)
-    mongo.db.ordenes.create_index("flow_token", unique=True, sparse=True)
-    mongo.db.ordenes.create_index([("usuario_id", 1), ("fecha_creacion", -1)])
-    mongo.db.ordenes.create_index(
+    ordenes = mongo.db.ordenes
+    ordenes.create_index("orden_comercio", unique=True)
+    ordenes.create_index(
+        "flow_token",
+        name="flow_token_unique_partial",
+        unique=True,
+        partialFilterExpression={"flow_token": {"$type": "string"}},
+    )
+
+    anterior = ordenes.index_information().get("flow_token_1", {})
+    if (
+        anterior.get("key") == [("flow_token", 1)]
+        and anterior.get("unique") is True
+        and anterior.get("sparse") is True
+    ):
+        try:
+            ordenes.drop_index("flow_token_1")
+        except OperationFailure as error:
+            # Otro proceso pudo retirar el índice después de consultarlo.
+            if error.code != 27:
+                raise
+
+    ordenes.create_index([("usuario_id", 1), ("fecha_creacion", -1)])
+    ordenes.create_index(
         [("requiere_reconciliacion", 1), ("activacion_estado", 1)]
     )
     mongo.db.transacciones_pago.create_index([("orden_id", 1), ("fecha_evento", -1)])

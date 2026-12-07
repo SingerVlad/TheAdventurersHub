@@ -41,7 +41,26 @@ class InMemoryCollection:
     def create_index(self, keys, **kwargs):
         self.indexes.append((keys, kwargs))
         if isinstance(keys, str) and kwargs.get("unique"):
-            self.unique_fields.add((keys, bool(kwargs.get("sparse", False))))
+            filtro = kwargs.get("partialFilterExpression", {})
+            solo_texto = filtro.get(keys) == {"$type": "string"}
+            self.unique_fields.add((keys, bool(kwargs.get("sparse", False)), solo_texto))
+
+    def index_information(self):
+        return {
+            options.get("name", f"{keys}_1"): {"key": [(keys, 1)], **options}
+            for keys, options in self.indexes
+            if isinstance(keys, str)
+        }
+
+    def drop_index(self, name):
+        index = self.index_information()[name]
+        keys = index["key"][0][0]
+        self.indexes = [
+            (fields, options)
+            for fields, options in self.indexes
+            if options.get("name", f"{fields}_1") != name
+        ]
+        self.unique_fields.discard((keys, True, False))
 
     def _matches(self, doc, query):
         if not query:
@@ -87,15 +106,21 @@ class InMemoryCollection:
 
     def _check_unique(self, candidate, ignore_id=None):
         for entry in self.unique_fields:
-            field, sparse = entry if isinstance(entry, tuple) else (entry, False)
+            field, sparse, *options = entry if isinstance(entry, tuple) else (entry, False)
+            solo_texto = bool(options and options[0])
             val = candidate.get(field)
-            if sparse and val is None:
+            if sparse and field not in candidate:
+                continue
+            if solo_texto and not isinstance(val, str):
                 continue
             for existing in self.docs:
                 if ignore_id is not None and existing.get("_id") == ignore_id:
                     continue
+                if sparse and field not in existing:
+                    continue
                 if existing.get(field) == val:
                     raise DuplicateKeyError(f"Duplicate key on {field}")
+
 
     def _apply_update_ops(self, target, update, is_insert=False):
         if is_insert and "$setOnInsert" in update:
@@ -679,6 +704,56 @@ class FlowPagosTests(unittest.TestCase):
                 ("email", {"unique": True, "sparse": True}),
                 self.fake_db.usuarios.indexes,
             )
+    def test_crea_dos_ordenes_con_un_token_nulo_heredado(self):
+        self.fake_db.ordenes.create_index("flow_token", unique=True, sparse=True)
+        self.fake_db.ordenes.insert_one({
+            "orden_comercio": "ORDEN_HEREDADA",
+            "flow_token": None,
+        })
+
+        mock_flow = MagicMock()
+        sandbox_url = "https://sandbox.flow.cl/app/web/pay.php"
+        mock_flow.create_payment.side_effect = [
+            {
+                "url": sandbox_url,
+                "token": "TOK_REGRESION_1",
+                "flow_order": 9001,
+                "redirect_url": f"{sandbox_url}?token=TOK_REGRESION_1",
+            },
+            {
+                "url": sandbox_url,
+                "token": "TOK_REGRESION_2",
+                "flow_order": 9002,
+                "redirect_url": f"{sandbox_url}?token=TOK_REGRESION_2",
+            },
+        ]
+
+        with (
+            patch.object(application.mongo, "db", self.fake_db),
+            patch("backend.app.pagos.repository._pagos_indices_listos", False),
+            patch("backend.app.pagos.routes._get_flow_client", return_value=mock_flow),
+        ):
+            primera = self.client.post(
+                "/api/pagos/flow/iniciar",
+                json={"plan_id": PLAN_PASE_AVENTURERO_ID},
+                headers=self.auth_headers(),
+            )
+            self.assertEqual(primera.status_code, 201, primera.get_data(as_text=True))
+
+            segunda = self.client.post(
+                "/api/pagos/flow/iniciar",
+                json={"plan_id": PLAN_PASE_AVENTURERO_ID},
+                headers=self.auth_headers(),
+            )
+            self.assertEqual(segunda.status_code, 201, segunda.get_data(as_text=True))
+
+        indices = self.fake_db.ordenes.index_information()
+        self.assertNotIn("flow_token_1", indices)
+        self.assertIn("flow_token_unique_partial", indices)
+        self.assertNotEqual(
+            primera.json["orden_comercio"],
+            segunda.json["orden_comercio"],
+        )
 
     def test_flujo_completo_confirmacion_idempotencia_y_retorno_303(self):
         mock_flow = MagicMock()
