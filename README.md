@@ -32,6 +32,8 @@ El sistema resuelve tres dolores críticos de Dungeon Masters (DM) y jugadores:
 2. **Gobernanza narrativa sin filtraciones (*Muro Anti-Spoilers*):** Roles contextuales por campaña (`dm_id` frente a `jugadores[]`), ocultamiento estricto de códigos de invitación y cola de moderación (`Pendiente` → `Aprobado` / `Rechazado`) que impide a los jugadores ver o descargar recursos secretos antes de que el DM los autorice.
 3. **Soberanía local e interoperabilidad con Foundry VTT:** El núcleo de sesiones, campañas, galería personal y moderación opera 100% en red local sin depender de servicios cloud obligatorios, almacenando retratos PNG validados en `FOUNDRY_DATA_PATH` para su uso junto a **Foundry Virtual Tabletop**, mientras que la IA generativa y la suscripción prepago **«Pase Aventurero Total»** (\$1.490 CLP por 30 días vía **Flow Sandbox**) actúan como conectores externos desacoplados con degradación controlada (`HTTP 503/502`) cuando no hay salida a Internet.
 
+El [diagrama de relaciones](docs/data-relationships.md) documenta referencias, datos embebidos y reglas de integridad de aplicación.
+
 ---
 
 ## 2. Arquitectura del Sistema y Stack Tecnológico Real
