@@ -278,6 +278,14 @@ def preparar_indices():
     campanas = mongo.db.campanas
     try:
         indices = campanas.index_information()
+        codigo_invalido = campanas.find_one({
+            "codigo_invitacion": {"$not": {"$regex": "^[A-Z0-9]{8}$"}}
+        })
+        if codigo_invalido:
+            raise click.ClickException(
+                "Hay códigos de invitación ausentes o fuera del formato de 8 caracteres. "
+                "Corrige esos registros antes de iniciar el servidor."
+            )
         if any(
             indice.get("key") == [("codigo_invitacion", 1)]
             and indice.get("unique")
@@ -889,7 +897,7 @@ def unirse_campana(usuario_actual):
         return jsonify({"error": "El cuerpo debe ser un objeto JSON"}), 400
     codigo = datos.get('codigo')
 
-    if not isinstance(codigo, str) or not re.fullmatch(r"[A-Za-z0-9]{6,8}", codigo):
+    if not isinstance(codigo, str) or not re.fullmatch(r"[A-Z0-9]{8}", codigo.upper()):
         return jsonify({"error": "Falta el código de invitación"}), 400
 
     # 1. Buscamos la campaña en MongoDB por su código

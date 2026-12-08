@@ -5,7 +5,7 @@ import { X, DoorOpen, Sparkles } from 'lucide-react';
 export default function JoinCampaignModal({ isOpen, onClose, onRefresh }) {
   const [codigo, setCodigo] = useState('');
   const [loading, setLoading] = useState(false);
-  const codigoValido = /^[A-Z0-9]{6,8}$/.test(codigo);
+  const codigoValido = /^[A-Z0-9]{8}$/.test(codigo);
 
   if (!isOpen) return null;
 
@@ -38,14 +38,14 @@ export default function JoinCampaignModal({ isOpen, onClose, onRefresh }) {
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           <div className="text-center">
-            <label htmlFor="codigo-invitacion" className="block text-gray-400 text-sm italic mb-4">Código de invitación de 6 a 8 caracteres</label>
+            <label htmlFor="codigo-invitacion" className="block text-gray-400 text-sm italic mb-4">Código de invitación de 8 caracteres</label>
             <input 
               required
               type="text" 
               id="codigo-invitacion"
-              minLength={6}
+              minLength={8}
               maxLength={8}
-              pattern="[A-Za-z0-9]{6,8}"
+              pattern="[A-Z0-9]{8}"
               className="w-full bg-black border-2 border-fantasy-wood p-4 rounded text-center text-3xl font-mono text-fantasy-gold tracking-[0.5em] focus:border-fantasy-gold outline-none uppercase"
               placeholder="ABCD2345"
               value={codigo}
