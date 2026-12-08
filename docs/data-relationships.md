@@ -15,7 +15,7 @@ erDiagram
         string username UK
         string password_hash
         date fecha_registro
-        string email UK
+        string email UK "sparse"
     }
     CAMPANAS {
         ObjectId _id PK
@@ -27,7 +27,7 @@ erDiagram
     ASSETS {
         ObjectId _id PK
         ObjectId usuario_id FK
-        ObjectId campana_id FK
+        ObjectId campana_id FK "nullable"
         string tipo
         string estado_aprobacion
     }
@@ -47,7 +47,7 @@ erDiagram
 
 ## Referencias frente a datos embebidos
 
-- `campanas.dm_id` y `campanas.jugadores[]` referencian cuentas. El usuario se consulta por separado para mostrar el nombre actual; copiar usernames dentro de la campaña produciría datos obsoletos. `jugadores[]` se mantiene embebido porque es una lista de membresía pequeña y acotada por el tamaño máximo de documento de MongoDB; `$addToSet` mantiene unicidad por campaña. Si se incorporan campañas públicas grandes o membresías sin límite práctico, mover la relación a una colección puente.
+- `campanas.dm_id` y `campanas.jugadores[]` referencian cuentas. El usuario se consulta por separado para mostrar el nombre actual; copiar usernames dentro de la campaña produciría datos obsoletos. `jugadores[]` es una lista embebida sin límite de aplicación; su crecimiento solo está acotado por el límite BSON de 16 MB del documento, por lo que debe migrarse a una colección puente si crece. `$addToSet` mantiene unicidad por campaña.
 - `assets.usuario_id` y `assets.campana_id` son referencias porque propiedad, membresía y aprobación se comprueban en solicitudes separadas, y un usuario o campaña puede tener muchos recursos. El contenido NPC sí puede guardarse como documento BSON embebido en `prompt_original`: es el contenido propio del recurso, se lee y actualiza con él y no tiene identidad ni ciclo de vida independiente.
 - `logs_generacion.usuario_id` es una referencia para atribución y filtrado por actor; el evento de auditoría conserva su contenido de entrada/salida como snapshot. No se embebe un historial creciente dentro del usuario: eso haría crecer el documento y complicaría retención y consultas.
 - `rate_limits` son documentos independientes, de vida corta y actualización atómica. Se usa un HMAC como `_id` y TTL para caducidad; no se embeben contadores mutables en usuario, ya que también hay límites anónimos y ventanas concurrentes.
