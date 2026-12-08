@@ -302,7 +302,6 @@ def preparar_indices():
         campanas.create_index("jugadores")
         mongo.db.assets.create_index("usuario_id")
         mongo.db.assets.create_index([("campana_id", 1), ("estado_aprobacion", 1)])
-        mongo.db.logs_generacion.create_index([("usuario_id", 1), ("fecha", -1)])
     except DuplicateKeyError as error:
         raise click.ClickException(
             "MongoDB encontró códigos de invitación duplicados al crear el índice."
