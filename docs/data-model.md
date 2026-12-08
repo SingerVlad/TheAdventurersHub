@@ -81,13 +81,13 @@ NPC estructurado o retrato asociado a una cuenta y, opcionalmente, a una campañ
 | --- | --- | --- | --- |
 | `_id` | ObjectId | Sí, generado | Identificador usado por la API para consultar, moderar o borrar el recurso. |
 | `usuario_id` | ObjectId | Sí | Referencia a `usuarios._id` del autor/propietario. |
-| `campana_id` | ObjectId o null | Sí en altas nuevas | Referencia a `campanas._id`; `null` representa recurso personal. |
+| `campana_id` | ObjectId o null | Sí, puede ser `null` para recursos personales | Referencia a `campanas._id`. |
 | `tipo` | String | Sí | Tipo actual: `NPC` o `Retrato`. |
 | `prompt_original` | String o Document | Sí | Texto de entrada o contenido NPC estructurado, según el flujo. |
 | `nombre` | String | No | Nombre visible; puede derivarse del contenido del NPC. |
 | `file_path` | String | No | Ruta relativa segura del PNG en el almacenamiento interno; nunca ruta absoluta pública. |
 | `estado_aprobacion` | String | Sí en altas nuevas | `Pendiente`, `Aprobado` o `Rechazado`; assets personales nuevos quedan `Aprobado`. |
-| `fecha_creacion` | Date | Sí en altas nuevas | Instante de creación. Los documentos históricos pueden no tener zona horaria UTC consistente. |
+| `fecha_creacion` | Date | Sí en altas nuevas | El flujo actual guarda hora local sin zona horaria (`naive`); normalizar a UTC queda pendiente. |
 
 Ejemplo ficticio:
 
