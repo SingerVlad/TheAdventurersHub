@@ -185,6 +185,8 @@ La base de datos `adventurers_hub` en **MongoDB 8.0** aplica un **diseño docume
 | 6 | **`ordenes`** | Órdenes de compra del Pase Aventurero Total | `_id`, `orden_comercio` (`AH-YYYYMMDDHHMMSS-HEX8`), `usuario_id`, `email_pagador`, `plan_id`, `items[]`, `monto_total` (`1490`), `moneda` (`"CLP"`), `duracion_dias` (`30`), `estado`, `activacion_estado`, `activacion_intento_en`, `confirmacion_recibida_en`, `requiere_reconciliacion`, `suscripcion_aplicada`, `vigencia_base_previa`, `vigencia_otorgada_hasta`, `flow_token`, `ultimo_token_flow`, `flow_orden`, `flow_status`, `fecha_creacion`, `fecha_actualizacion`, `fecha_pago` | • `orden_comercio` (**único**)<br>• `flow_token_unique_partial`: `flow_token` (**único parcial** con `partialFilterExpression: {"flow_token": {"$type": "string"}}`; retira automáticamente el índice `sparse` heredado `flow_token_1`)<br>• Compuesto `[("usuario_id", 1), ("fecha_creacion", -1)]`<br>• Compuesto `[("requiere_reconciliacion", 1), ("activacion_estado", 1)]` |
 | 7 | **`transacciones_pago`** | Bitácora inmutable de eventos de pasarela Flow | `_id`, `orden_id`, `orden_comercio`, `flow_token`, `flow_orden`, `tipo_evento` (`"creacion"` \| `"confirmacion"` \| `"confirmacion_timeout"` \| `"retorno"` \| `"reconciliacion"`), `estado_flow`, `estado_orden`, `idempotente`, `requiere_reconciliacion`, `fecha_evento` | • Compuesto `[("orden_id", 1), ("fecha_evento", -1)]` |
 
+El [inventario de índices de consultas](docs/data-indexes.md) relaciona cada índice secundario con las rutas actuales.
+
 ### 4.3 Inicialización de Índices (`preparar-indices`)
 
 Antes de aceptar tráfico HTTP, el comando CLI `preparar-indices` valida que no existan códigos de invitación duplicados en `campanas` y asegura el índice único estricto sobre `campanas.codigo_invitacion`:
@@ -198,7 +200,7 @@ Antes de aceptar tráfico HTTP, el comando CLI `preparar-indices` valida que no 
   ```bash
   python -m flask --app app preparar-indices
   ```
-Los índices de `usuarios`, `rate_limits`, `ordenes` y `transacciones_pago` son asegurados automáticamente de forma perezosa (*lazy initialization*) e idempotente por sus respectivos repositorios en la primera operación de cada dominio.
+Los índices de `campanas` y `assets`, incluido el índice único de `campanas.codigo_invitacion`, se preparan al iniciar mediante `preparar-indices`. Los índices de `usuarios`, `rate_limits`, `ordenes` y `transacciones_pago` se aseguran automáticamente de forma perezosa (*lazy initialization*) e idempotente por sus respectivos repositorios en la primera operación de cada dominio.
 
 ---
 

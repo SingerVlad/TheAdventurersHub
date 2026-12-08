@@ -274,39 +274,43 @@ def obtener_perfil(usuario_actual):
     }), 200
 
 def preparar_indices():
-    """Crea el índice de invitaciones antes de iniciar el servidor."""
+    """Prepara índices únicos y de consulta para las colecciones operativas."""
     campanas = mongo.db.campanas
     try:
         indices = campanas.index_information()
-        if any(
+        indice_invitacion_valido = any(
             indice.get("key") == [("codigo_invitacion", 1)]
             and indice.get("unique")
             and not indice.get("sparse")
             and not indice.get("partialFilterExpression")
             for indice in indices.values()
-        ):
-            return
+        )
+        if not indice_invitacion_valido:
+            duplicados = campanas.aggregate([
+                {"$group": {"_id": "$codigo_invitacion", "cantidad": {"$sum": 1}}},
+                {"$match": {"cantidad": {"$gt": 1}}},
+                {"$limit": 1},
+            ])
+            if next(duplicados, None) is not None:
+                raise click.ClickException(
+                    "Hay códigos de invitación duplicados o varias campañas sin código. "
+                    "Corrige esos registros antes de iniciar el servidor."
+                )
+            campanas.create_index("codigo_invitacion", unique=True)
 
-        duplicados = campanas.aggregate([
-            {"$group": {"_id": "$codigo_invitacion", "cantidad": {"$sum": 1}}},
-            {"$match": {"cantidad": {"$gt": 1}}},
-            {"$limit": 1},
-        ])
-        if next(duplicados, None) is not None:
-            raise click.ClickException(
-                "Hay códigos de invitación duplicados o varias campañas sin código. "
-                "Corrige esos registros antes de iniciar el servidor."
-            )
-        campanas.create_index("codigo_invitacion", unique=True)
+        campanas.create_index("dm_id")
+        campanas.create_index("jugadores")
+        mongo.db.assets.create_index("usuario_id")
+        mongo.db.assets.create_index([("campana_id", 1), ("estado_aprobacion", 1)])
+        mongo.db.logs_generacion.create_index([("usuario_id", 1), ("fecha", -1)])
     except DuplicateKeyError as error:
         raise click.ClickException(
             "MongoDB encontró códigos de invitación duplicados al crear el índice."
         ) from error
     except PyMongoError as error:
         raise click.ClickException(
-            "No se pudo preparar el índice de invitaciones. Revisa la conexión y los índices de MongoDB."
+            "No se pudieron preparar los índices. Revisa la conexión y los índices de MongoDB."
         ) from error
-
 
 @app.cli.command("preparar-indices")
 def preparar_indices_cli():
