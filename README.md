@@ -410,7 +410,7 @@ Todas las rutas mutadoras (`POST`, `PUT`, `DELETE`) autenticadas mediante la coo
 | :---: | :--- | :---: | :---: | :---: | :--- |
 | `POST` | `/api/campanas` | Sí | **Sí** | `10 / día` (Usuario) | Cualquier autenticado (pasa a ser **DM** de esa campaña). Crea campaña y código único de 8 chars. |
 | `GET` | `/api/campanas` | Sí | No | — | DM / Jugador. Lista campañas propias o donde participa (`codigo_invitacion` oculto para Jugadores). |
-| `POST` | `/api/campanas/unirse` | Sí | **Sí** | `20 / hora` (Usuario) | Jugador (distinto del DM y no miembro previo). Incorpora a `jugadores[]` por código de 6–8 chars. |
+| `POST` | `/api/campanas/unirse` | Sí | **Sí** | `20 / hora` (Usuario) | Jugador (distinto del DM y no miembro previo). Acepta códigos alfanuméricos de 8 caracteres y normaliza la entrada a mayúsculas antes de buscar. |
 | `GET` | `/api/campanas/<campana_id>` | Sí | No | — | Solo miembros (**DM** o **Jugador** de la campaña). Aplica **Muro Anti-Spoilers** sobre código y assets. |
 
 ### 8.3 Galería, Archivos y Moderación Anti-Spoilers (`app.py`)
