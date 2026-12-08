@@ -20,7 +20,7 @@ Las combinaciones de igualdad de la consulta de assets permiten que `{campana_id
 ## Preparación y migración
 
 1. Hacer respaldo de la base antes de cambiar índices únicos.
-2. Revisar documentos legacy sin `codigo_invitacion`, códigos repetidos y códigos que no tengan exactamente 8 caracteres alfanuméricos en mayúscula. La migración de valores debe ser explícita, preservar trazabilidad y coordinarse con el dueño del producto; el arranque falla con un mensaje operativo sin imprimir valores y no cambia códigos.
+2. Revisar documentos legacy sin `codigo_invitacion` y códigos repetidos. El chequeo de formato de 8 caracteres alfanuméricos en mayúscula lo incorpora el PR #17; no se atribuye a este cambio y debe estar integrado para que esa validación se ejecute al arrancar. La migración de valores debe ser explícita, preservar trazabilidad y coordinarse con el dueño del producto; el arranque no cambia códigos.
 3. Crear/verificar índices únicos luego de corregir conflictos. Si MongoDB no puede construir el índice, el despliegue debe fallar de forma visible.
 4. Comprobar el inventario con `db.<coleccion>.getIndexes()` y guardar resultados sintéticos en el plan de verificación.
 
