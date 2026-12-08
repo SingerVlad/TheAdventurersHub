@@ -68,6 +68,7 @@ class CampaignInvitationTests(unittest.TestCase):
                 headers=self.auth,
             )
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json["error"], "Código de invitación inválido")
         fake_db.campanas.find_one.assert_not_called()
 
     def test_join_normaliza_a_mayusculas_y_busca_codigo_de_ocho(self):

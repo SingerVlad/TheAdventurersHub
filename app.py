@@ -898,7 +898,7 @@ def unirse_campana(usuario_actual):
     codigo = datos.get('codigo')
 
     if not isinstance(codigo, str) or not re.fullmatch(r"[A-Z0-9]{8}", codigo.upper()):
-        return jsonify({"error": "Falta el código de invitación"}), 400
+        return jsonify({"error": "Código de invitación inválido"}), 400
 
     # 1. Buscamos la campaña en MongoDB por su código
     campana = mongo.db.campanas.find_one({"codigo_invitacion": codigo.upper()})
