@@ -322,7 +322,7 @@ Los índices de `usuarios`, `rate_limits`, `ordenes` y `transacciones_pago` son 
 | `COOKIE_SECURE` | No | `false` | Fuerza atributo `Secure` en la cookie `access_token` (`true` bajo HTTPS). |
 | `COOKIE_SAMESITE` | No | `Lax` | Política `SameSite` de la cookie JWT (`Strict`, `Lax` o `None`). |
 | `TRUST_PROXY_COUNT` | No | `0` (`1` en Compose) | Saltos de proxy confiables para `ProxyFix` (`compose.yaml` fija `1` detrás de Nginx). |
-| `FOUNDRY_DATA_PATH` | No | `./var/foundry/imports` | Carpeta raíz de retratos PNG dentro del contenedor (`/data/foundry/imports`) o en modo local (`./var/foundry/imports`). |
+| `FOUNDRY_DATA_PATH` | No | `./var/foundry/imports` | Carpeta raíz de retratos PNG dentro del contenedor (`/data/foundry/imports`) o en modo local (`./var/foundry/imports`). Los archivos se organizan como `<nombre_campana\|personal>/<username>/<nombre_npc>.png`. |
 | `FOUNDRY_DATA_HOST_PATH` | No | `./var/foundry` | Carpeta del host que Compose monta en `/data/foundry`. En producción apúntala a una subcarpeta de `Data` de Foundry VTT (por ejemplo `.../Data/assets/adventurers-hub`) para que Foundry vea los retratos. |
 | `VITE_FOUNDRY_URL` | No | `http://localhost:30000` | URL del servidor Foundry VTT abierta desde el botón `ABRIR FOUNDRY VTT` (build-arg de Vite). |
 | `GROQ_API_KEY` | Opcional | *(vacío o `gsk_...`)* | Llave de Groq para generación de NPCs (`npc-rapido`) y optimización de prompts artísticos. |
@@ -425,7 +425,7 @@ Todas las rutas mutadoras (`POST`, `PUT`, `DELETE`) autenticadas mediante la coo
 | `GET` | `/api/assets` | Sí | No | — | Propietario (`usuario_id`). Lista recursos propios de la galería personal (`Tus Crónicas`) con `npc_id`, `campana_id` y estado. |
 | `GET` | `/api/assets/<asset_id>/file` | Sí | No | — | Dueño (personal), **DM** (todos los de su campaña) o **Jugador** (solo `Aprobado` de su campaña). Sirve el PNG. |
 | `POST` | `/api/assets/<asset_id>/moderacion` | Sí | **Sí** | — | **Exclusivo DM (`dm_id`)** de la campaña asociada. Actualiza `estado_aprobacion` a `Aprobado` o `Rechazado` y lo propaga a los retratos del NPC. |
-| `POST` | `/api/assets/<asset_id>/vincular` | Sí | **Sí** | `30 / hora` (Usuario) | **Dueño** del recurso. Mueve un recurso personal (junto con sus retratos vinculados) a la carpeta `<campana_id>/<usuario_id>/` de `FOUNDRY_DATA_PATH` y lo deja `Pendiente`. |
+| `POST` | `/api/assets/<asset_id>/vincular` | Sí | **Sí** | `30 / hora` (Usuario) | **Dueño** del recurso. Mueve un recurso personal (junto con sus retratos vinculados) a la carpeta `<nombre_campana>/<username>/` de `FOUNDRY_DATA_PATH` y lo deja `Pendiente`. |
 | `DELETE` | `/api/assets/<asset_id>` | Sí | **Sí** | — | **Exclusivo creador (`usuario_id`)** del asset. *Hard delete* en MongoDB + borrado físico del PNG en disco; elimina también los retratos vinculados al NPC. |
 
 ### 8.4 Laboratorio de IA y Diagnóstico (`app.py`)

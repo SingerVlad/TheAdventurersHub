@@ -9,7 +9,6 @@ import binascii
 from pathlib import Path
 from urllib.parse import quote
 from groq import Groq
-import uuid
 import jwt
 import json
 from PIL import Image
@@ -162,6 +161,106 @@ def _revertir_vinculacion(cambios):
         if destino and destino.exists():
             destino.unlink()
 
+
+_RESERVED_WINDOWS_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def nombre_seguro(valor, fallback="Sin nombre", max_length=80):
+    """Convierte un texto en un segmento de ruta legible y válido en Windows/Linux."""
+    if not isinstance(valor, str):
+        valor = ""
+    limpio = re.sub(r'[\x00-\x1f<>:"/\\|?*]+', " ", valor)
+    limpio = re.sub(r"\s+", " ", limpio).strip(" .")
+    if not limpio:
+        limpio = fallback
+    if limpio.upper() in _RESERVED_WINDOWS_NAMES:
+        limpio = f"_{limpio}"
+    limpio = limpio[:max_length].rstrip(" .")
+    return limpio or fallback
+
+
+def ruta_png_unica(directorio, base):
+    """Reserva atómicamente un nombre PNG legible dentro del directorio."""
+    directorio.mkdir(parents=True, exist_ok=True)
+    base = nombre_seguro(base, fallback="Retrato")
+    contador = 1
+    while True:
+        nombre = f"{base}.png" if contador == 1 else f"{base} ({contador}).png"
+        ruta = directorio / nombre
+        try:
+            archivo = ruta.open("xb")
+        except FileExistsError:
+            contador += 1
+            continue
+        return ruta, archivo
+
+
+def _base_carpeta_campana(nombre):
+    """Nombre legible de carpeta para una campaña, evitando la carpeta personal."""
+    base = nombre_seguro(nombre or "Campana", fallback="Campana")
+    if base.casefold() == "personal":
+        base = nombre_seguro(f"{base} (campana)", fallback="Campana")
+    return base
+
+
+def reservar_carpeta_campana(nombre):
+    """Elige un nombre de carpeta legible y único para una campaña nueva."""
+    base = _base_carpeta_campana(nombre)
+    candidato = base
+    contador = 2
+    while mongo.db.campanas.find_one(
+        {
+            "$or": [
+                {"foundry_dir": candidato},
+                {"foundry_dir": {"$exists": False}, "nombre": candidato},
+            ]
+        },
+        {"_id": 1},
+    ):
+        candidato = f"{base} ({contador})"
+        contador += 1
+    return candidato
+
+
+def carpeta_campana(campana):
+    """Devuelve el nombre de carpeta legible y estable de una campaña."""
+    guardado = campana.get("foundry_dir")
+    if isinstance(guardado, str) and guardado.strip():
+        return _base_carpeta_campana(guardado)
+
+    base = _base_carpeta_campana(campana.get("nombre"))
+    candidato = base
+    contador = 2
+    while mongo.db.campanas.find_one(
+        {
+            "_id": {"$ne": campana["_id"]},
+            "$or": [
+                {"foundry_dir": candidato},
+                {"foundry_dir": {"$exists": False}, "nombre": candidato},
+            ],
+        },
+        {"_id": 1},
+    ):
+        candidato = f"{base} ({contador})"
+        contador += 1
+    try:
+        mongo.db.campanas.update_one(
+            {"_id": campana["_id"], "foundry_dir": {"$exists": False}},
+            {"$set": {"foundry_dir": candidato}},
+        )
+    except PyMongoError:
+        app.logger.warning("No se pudo persistir el directorio de la campaña")
+    return candidato
+
+
+def carpeta_usuario(usuario):
+    """Devuelve el nombre de carpeta legible del jugador (username)."""
+    username = usuario.get("username") if isinstance(usuario, dict) else None
+    return nombre_seguro(username, fallback="Jugador")
 
 
 # 3. RUTAS DE AUTENTICACIÓN
@@ -345,11 +444,14 @@ def crear_campana(usuario_actual):
 
     campanas = mongo.db.campanas
 
+    nombre_limpio = nombre.strip()
+    carpeta = reservar_carpeta_campana(nombre_limpio)
     nueva_campana = {
-        "nombre": nombre.strip(),
+        "nombre": nombre_limpio,
         "descripcion": descripcion.strip(),
         "dm_id": usuario_actual["_id"],
         "jugadores": [],
+        "foundry_dir": carpeta,
     }
     for _ in range(3):
         codigo = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
@@ -359,7 +461,7 @@ def crear_campana(usuario_actual):
         except DuplicateKeyError:
             continue
         try:
-            directorio_campana = (FOUNDRY_DATA_PATH / str(resultado.inserted_id)).resolve()
+            directorio_campana = (FOUNDRY_DATA_PATH / carpeta).resolve()
             directorio_campana.relative_to(FOUNDRY_DATA_PATH)
             directorio_campana.mkdir(parents=True, exist_ok=True)
         except (OSError, ValueError):
@@ -738,7 +840,8 @@ def vincular_asset(usuario_actual, asset_id):
         )
     )
 
-    campaign_dir = str(campana["_id"])
+    campaign_dir = carpeta_campana(campana)
+    owner_dir = carpeta_usuario(usuario_actual)
     cambios = []
     try:
         for item in targets:
@@ -774,14 +877,14 @@ def vincular_asset(usuario_actual, asset_id):
             if reclamado.get("file_path"):
                 origen = resolve_asset_file(reclamado["file_path"])
                 if origen:
-                    relativo = Path(campaign_dir) / str(usuario_actual["_id"]) / f"{uuid.uuid4().hex}.png"
-                    candidato = (FOUNDRY_DATA_PATH / relativo).resolve()
-                    candidato.relative_to(FOUNDRY_DATA_PATH)
-                    destino = candidato
+                    directorio = (FOUNDRY_DATA_PATH / campaign_dir / owner_dir).resolve()
+                    directorio.relative_to(FOUNDRY_DATA_PATH)
+                    nombre_base = reclamado.get("nombre") or item.get("nombre") or "Retrato"
+                    destino, archivo_destino = ruta_png_unica(directorio, nombre_base)
+                    archivo_destino.close()
                     cambios[-1] = (item["_id"], anterior, destino)
-                    destino.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(origen, destino)
-                    nuevo_path = relativo.as_posix()
+                    nuevo_path = destino.relative_to(FOUNDRY_DATA_PATH.resolve()).as_posix()
             if nuevo_path:
                 mongo.db.assets.update_one(
                     {"_id": item["_id"]}, {"$set": {"file_path": nuevo_path}}
@@ -1014,15 +1117,16 @@ def confirmar_guardado_imagen(usuario_actual):
     if not isinstance(nombre_npc, str):
         nombre_npc = "Personaje"
     nombre_npc = re.sub(r"\s+", " ", nombre_npc).strip()[:100] or "Personaje"
-    owner_dir = str(usuario_actual["_id"])
-    campaign_dir = str(campana_object_id) if campana_object_id else "personal"
-    relative_path = Path(campaign_dir) / owner_dir / f"{uuid.uuid4().hex}.png"
-    target_path = (FOUNDRY_DATA_PATH / relative_path).resolve()
+    owner_dir = carpeta_usuario(usuario_actual)
+    campaign_dir = carpeta_campana(campana) if campana_object_id else "personal"
+    target_dir = (FOUNDRY_DATA_PATH / campaign_dir / owner_dir).resolve()
+    target_path = None
     try:
-        target_path.relative_to(FOUNDRY_DATA_PATH)
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        with target_path.open("xb") as image_file:
+        target_dir.relative_to(FOUNDRY_DATA_PATH)
+        target_path, image_file = ruta_png_unica(target_dir, nombre_npc)
+        with image_file:
             image_file.write(image_data)
+        relative_path = target_path.relative_to(FOUNDRY_DATA_PATH)
 
         nuevo_asset = {
             "usuario_id": usuario_actual["_id"],
@@ -1042,7 +1146,7 @@ def confirmar_guardado_imagen(usuario_actual):
             "url": f"/api/assets/{result.inserted_id}/file",
         }), 201
     except Exception:
-        if target_path.exists():
+        if target_path is not None and target_path.exists():
             target_path.unlink()
         app.logger.exception("No se pudo guardar la imagen")
         return jsonify({"error": "No se pudo guardar la imagen"}), 500

@@ -168,6 +168,8 @@ class AssetSyncTests(unittest.TestCase):
             campanas = MagicMock()
             campanas.find_one.return_value = {
                 "_id": campana_id,
+                "nombre": "La Gesta",
+                "foundry_dir": "La Gesta",
                 "dm_id": uid,
                 "jugadores": [],
             }
@@ -189,7 +191,7 @@ class AssetSyncTests(unittest.TestCase):
             self.assertEqual(assets.update_one.call_count, 2)
             self.assertFalse((root / "personal" / str(uid) / "npc.png").exists())
             self.assertFalse((root / "personal" / str(uid) / "retrato.png").exists())
-            movidos = list((root / str(campana_id) / str(uid)).glob("*.png"))
+            movidos = list((root / "La Gesta" / "adventurer").glob("*.png"))
             self.assertEqual(len(movidos), 2)
 
     def test_moderacion_propaga_estado_a_retratos(self):
@@ -275,6 +277,8 @@ class AssetSyncTests(unittest.TestCase):
             campanas = MagicMock()
             campanas.find_one.return_value = {
                 "_id": campana_id,
+                "nombre": "La Gesta",
+                "foundry_dir": "La Gesta",
                 "dm_id": uid,
                 "jugadores": [],
             }
@@ -301,7 +305,7 @@ class AssetSyncTests(unittest.TestCase):
                     }
                 },
             )
-            self.assertFalse(list((root / str(campana_id)).glob("**/*.png")))
+            self.assertFalse(list((root / "La Gesta").glob("**/*.png")))
 
     def test_vincular_rollback_si_un_retrato_no_se_reclama(self):
         asset_id = ObjectId()
@@ -333,6 +337,8 @@ class AssetSyncTests(unittest.TestCase):
         campanas = MagicMock()
         campanas.find_one.return_value = {
             "_id": campana_id,
+            "nombre": "La Gesta",
+            "foundry_dir": "La Gesta",
             "dm_id": uid,
             "jugadores": [],
         }
