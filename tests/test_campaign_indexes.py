@@ -36,7 +36,7 @@ class CampaignIndexContractTests(unittest.TestCase):
         self.assertIn((("jugadores",), False), indexes["campanas"])
         self.assertIn((("usuario_id",), False), indexes["assets"])
         self.assertIn((("campana_id", "estado_aprobacion"), False), indexes["assets"])
-        self.assertIn((("usuario_id", "fecha"), False), indexes["logs_generacion"])
+        self.assertNotIn("logs_generacion", indexes)
 
 
 if __name__ == "__main__":

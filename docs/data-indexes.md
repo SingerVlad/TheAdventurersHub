@@ -11,8 +11,9 @@ Los índices se justifican por filtros que aparecen en las rutas actuales. Los c
 | `campanas` | `{jugadores: 1}` | Rama jugador del `$or` en `GET /api/campanas` | Índice multikey para buscar el usuario dentro del array de miembros. No reemplaza el índice de `dm_id`. |
 | `assets` | `{usuario_id: 1}` | `GET /api/assets`, recursos propios | Evita recorrer toda la colección al cargar galería personal. |
 | `assets` | `{campana_id: 1, estado_aprobacion: 1}` | `GET /api/campanas/<id>`; filtro por campaña y, para jugadores, estado aprobado | El prefijo cubre la búsqueda DM por campaña; ambas claves cubren el filtro de jugador. El campo se omite en legacy si se consulta el conjunto completo como DM. |
-| `logs_generacion` | `{usuario_id: 1, fecha: -1}` | Consulta de auditoría por usuario ordenada de más reciente a más antigua | Índice para la lectura operativa/admin prevista. Hoy se escriben logs pero no existe ruta de consulta; medir antes de añadir filtros adicionales. |
 | `rate_limits` | `{expires_at: 1}`, TTL `expireAfterSeconds: 0` | Limpieza de contadores expirados | MongoDB elimina documentos en segundo plano al vencer `expires_at`; no garantiza borrado en el segundo exacto. |
+
+`logs_generacion` no recibe índice secundario: el código actual solo inserta logs y no tiene una consulta de lectura que justifique el costo de escritura y almacenamiento. Añadirlo cuando exista un consumidor de auditoría y medir su filtro y ordenamiento reales.
 
 Las combinaciones de igualdad de la consulta de assets permiten que `{campana_id: 1, estado_aprobacion: 1}` sirva tanto al filtro de campaña solo (prefijo) como a campaña más estado. No se recomienda un índice global adicional por `estado_aprobacion`: sin el `campana_id` no corresponde a una ruta vigente.
 
