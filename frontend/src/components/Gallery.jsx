@@ -8,6 +8,7 @@ import ProtectedAssetImage from './ProtectedAssetImage';
 
 export default function Gallery() {
   const [assets, setAssets] = useState([]);
+  const [campanas, setCampanas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState(null);
   const [filter, setFilter] = useState('todos'); // 'todos', 'NPC', 'Retrato'
@@ -26,6 +27,12 @@ export default function Gallery() {
 
   useEffect(() => { fetchAssets(); }, []);
 
+  useEffect(() => {
+    api.get('/campanas')
+      .then((res) => setCampanas(res.data.mis_campanas))
+      .catch(() => setCampanas([]));
+  }, []);
+
   const handleDelete = async (id) => {
     if (!window.confirm("¿Deseas eliminar este registro permanentemente de tus crónicas?")) return;
     setDeletingId(id);
@@ -40,8 +47,27 @@ export default function Gallery() {
     }
   };
 
-  // Filtrado lógico
-  const filteredAssets = assets.filter(a => filter === 'todos' || a.tipo === filter);
+  // Filtrado lógico: los retratos vinculados se muestran dentro de su NPC.
+  // Si un NPC tuviera varios retratos vinculados, se muestra el último registrado.
+  const retratosPorNpc = {};
+  assets.forEach((a) => {
+    if (a.npc_id) retratosPorNpc[a.npc_id] = a;
+  });
+  const assetsVisibles = assets.filter((a) => !(a.tipo === 'Retrato' && a.npc_id));
+  const filteredAssets = assetsVisibles.filter(a => filter === 'todos' || a.tipo === filter);
+
+  const enviarACampana = async (assetId, campanaId) => {
+    if (!campanaId) return;
+    const destino = campanas.find((c) => c.id === campanaId);
+    if (!window.confirm(`¿Vincular este recurso a "${destino?.nombre || 'la campaña'}"? Se guardará como pendiente de aprobación.`)) return;
+    try {
+      await api.post(`/assets/${assetId}/vincular`, { campana_id: campanaId });
+      alert("Recurso vinculado a la campaña.");
+      fetchAssets();
+    } catch (err) {
+      alert(err.response?.data?.error || "No se pudo vincular el recurso.");
+    }
+  };
 
   return (
     <div className="w-full max-w-6xl px-4 py-8 animate-in fade-in slide-in-from-top-4 duration-700">
@@ -96,6 +122,8 @@ export default function Gallery() {
           {filteredAssets.map((asset) => {
             const isNPC = asset.tipo === 'NPC';
             const data = asset.detalles;
+            const retratoVinculado = isNPC ? retratosPorNpc[asset.id] : null;
+            const imagenAssetId = retratoVinculado?.id || (asset.url ? asset.id : null);
 
             return (
               <div 
@@ -104,9 +132,9 @@ export default function Gallery() {
               >
                 {/* ZONA DE IMAGEN / PREVISUALIZACIÓN */}
                 <div className="h-56 w-full bg-black relative overflow-hidden flex items-center justify-center border-b border-fantasy-wood/50">
-                  {asset.url ? (
+                  {imagenAssetId ? (
                     <ProtectedAssetImage
-                      assetId={asset.id}
+                      assetId={imagenAssetId}
                       alt={asset.nombre} 
                       className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000 opacity-80 group-hover:opacity-100"
                     />
@@ -151,6 +179,20 @@ export default function Gallery() {
                         </p>
                       )}
                     </div>
+
+                    {!asset.campana_id && campanas.length > 0 && (
+                      <select
+                        aria-label={`Vincular ${asset.nombre} a una campaña`}
+                        value=""
+                        onChange={(e) => enviarACampana(asset.id, e.target.value)}
+                        className="mt-3 w-full text-xs font-bold uppercase bg-white/70 border border-fantasy-wood/40 rounded px-2 py-1 text-fantasy-wood"
+                      >
+                        <option value="">Enviar a campaña…</option>
+                        {campanas.map((c) => (
+                          <option key={c.id} value={c.id}>{c.nombre}</option>
+                        ))}
+                      </select>
+                    )}
 
                     <div className="flex justify-between items-center mt-4 pt-4 border-t border-black/10">
                       <span className="text-[9px] font-bold text-gray-400 uppercase">ID: #{asset.id}</span>

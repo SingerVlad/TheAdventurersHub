@@ -46,6 +46,14 @@ export default function CampaignDetails({ campanaId, onBack }) {
 
   if (loading) return <div className="p-20 text-center animate-pulse text-fantasy-gold">Consultando los oráculos...</div>;
 
+  // Los retratos vinculados se muestran dentro de la tarjeta de su NPC.
+  // Si un NPC tuviera varios retratos vinculados, se muestra el último registrado.
+  const retratosPorNpc = {};
+  data.assets.forEach((a) => {
+    if (a.npc_id) retratosPorNpc[a.npc_id] = a;
+  });
+  const assetsVisibles = data.assets.filter((a) => !(a.tipo === 'Retrato' && a.npc_id));
+
   return (
     <div className="w-full max-w-6xl px-4 py-8 animate-in fade-in duration-500">
       {/* Botón Volver */}
@@ -96,17 +104,20 @@ export default function CampaignDetails({ campanaId, onBack }) {
             </h3>
             
             {errorModeracion && <p role="alert" className="mb-4 text-red-300">{errorModeracion}</p>}
-            {data.assets.length === 0 ? (
+            {assetsVisibles.length === 0 ? (
               <div className="text-center py-20 border-2 border-dashed border-gray-800 rounded-xl">
                 <p className="text-gray-600 italic">No hay mapas ni retratos asignados a esta campaña todavía.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                {data.assets.map(a => (
+                {assetsVisibles.map(a => {
+                  const retratoVinculado = a.tipo === 'NPC' ? retratosPorNpc[a.id] : null;
+                  const imagenAssetId = retratoVinculado?.id || (a.url ? a.id : null);
+                  return (
                   <article key={a.id} className="bg-black rounded-lg overflow-hidden border border-fantasy-wood/50">
                     <div className="aspect-square">
-                      {a.url ? (
-                        <ProtectedAssetImage assetId={a.id} alt={a.nombre} className="w-full h-full object-cover" />
+                      {imagenAssetId ? (
+                        <ProtectedAssetImage assetId={imagenAssetId} alt={a.nombre} className="w-full h-full object-cover" />
                       ) : (
                         <div className="flex items-center justify-center h-full opacity-20"><UserCircle size={40} /></div>
                       )}
@@ -132,7 +143,8 @@ export default function CampaignDetails({ campanaId, onBack }) {
                       )}
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
