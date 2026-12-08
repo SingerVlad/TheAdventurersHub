@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
-import { 
+import {
   Sparkles, BrainCircuit, Wand2, 
-  Trash2, Save, Check, Layout, Image as ImageIcon, Loader2
+  Trash2, Save, Check, Layout, Image as ImageIcon, Loader2, Timer
 } from 'lucide-react';
+
+const COOLDOWN_SECONDS = 45;
+const COOLDOWN_KEY = 'iaImageCooldownUntil';
 
 export default function IALab() {
   const [idea, setIdea] = useState('');
@@ -12,6 +15,39 @@ export default function IALab() {
   const [result, setResult] = useState(null);
   const [imagePreview, setImagePreview] = useState(null); // Base64 de la imagen
   const [isSaved, setIsSaved] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState(() => {
+    const guardado = Number(localStorage.getItem(COOLDOWN_KEY));
+    return Number.isFinite(guardado) && guardado > Date.now() ? guardado : 0;
+  });
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+
+  useEffect(() => {
+    if (!cooldownUntil) {
+      setCooldownLeft(0);
+      return;
+    }
+
+    const tick = () => {
+      const restante = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      if (restante <= 0) {
+        setCooldownLeft(0);
+        setCooldownUntil(0);
+        localStorage.removeItem(COOLDOWN_KEY);
+        return;
+      }
+      setCooldownLeft(restante);
+    };
+
+    tick();
+    const intervalo = setInterval(tick, 1000);
+    return () => clearInterval(intervalo);
+  }, [cooldownUntil]);
+
+  const iniciarEnfriamiento = (desde) => {
+    const hasta = desde + COOLDOWN_SECONDS * 1000;
+    setCooldownUntil(hasta);
+    localStorage.setItem(COOLDOWN_KEY, String(hasta));
+  };
   
   const [campanas, setCampanas] = useState([]);
   const [selectedCampana, setSelectedCampana] = useState('');
@@ -44,8 +80,9 @@ export default function IALab() {
 
   // --- NUEVA FUNCIÓN: GENERAR IMAGEN ---
   const generarImagen = async () => {
-    if (!result) return;
+    if (!result || loadingImg || cooldownLeft > 0) return;
     setLoadingImg(true);
+    const inicio = Date.now();
     try {
       // Creamos un prompt descriptivo basado en el NPC generado
       const visualPrompt = `Portrait of ${result.nombre}, a ${result.raza} ${result.clase}. ${result.personalidad}`;
@@ -55,7 +92,10 @@ export default function IALab() {
       setImagePreview(res.data.image_b64);
     } catch (err) {
       alert("La forja de imágenes falló: " + (err.response?.data?.error || "Error de red"));
-    } finally { setLoadingImg(false); }
+    } finally {
+      iniciarEnfriamiento(inicio);
+      setLoadingImg(false);
+    }
   };
 
   const guardarTodo = async () => {
@@ -132,9 +172,20 @@ export default function IALab() {
                       <ImageIcon className="w-12 h-12 text-gray-800 mx-auto opacity-20 mb-2" />
                       <button 
                         onClick={generarImagen}
-                        className="text-[10px] font-black bg-fantasy-gold text-black px-3 py-1 rounded-full hover:bg-yellow-500 transition-colors uppercase"
+                        disabled={loadingImg || cooldownLeft > 0}
+                        title={cooldownLeft > 0 ? `Podrás invocar otro retrato en ${cooldownLeft} s` : 'Generar retrato'}
+                        className="inline-flex items-center gap-2 text-[10px] font-black bg-fantasy-gold text-black px-3 py-1 rounded-full hover:bg-yellow-500 transition-colors uppercase disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-fantasy-gold"
                       >
-                        Invocar Retrato
+                        {loadingImg ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : cooldownLeft > 0 ? (
+                          <Timer className="w-3 h-3" />
+                        ) : (
+                          <Wand2 className="w-3 h-3" />
+                        )}
+                        <span aria-live="polite">
+                          {loadingImg ? 'Invocando...' : cooldownLeft > 0 ? `Espera ${cooldownLeft}s` : 'Invocar Retrato'}
+                        </span>
                       </button>
                     </>
                   )}

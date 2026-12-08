@@ -1,14 +1,17 @@
 import os
 import base64
 import hmac
+import io
 import re
 import secrets
 import binascii
 from pathlib import Path
+from urllib.parse import quote
 from groq import Groq
 import uuid
 import jwt
 import json
+from PIL import Image
 from datetime import datetime, timedelta, timezone
 from flask import Flask, g, jsonify, request, send_file
 from flask_cors import CORS
@@ -394,8 +397,7 @@ def generar_npc(usuario_actual):
     try:
         client_groq = Groq(api_key=api_key)
 
-        # 1. CAMBIAMOS EL MODELO A 'llama-3.1-8b-instant'
-        # Es la versión actual y recomendada por Groq
+        # 1. Modelo vigente disponible en Groq para generación de texto
         chat_completion = client_groq.chat.completions.create(
             messages=[
                 {
@@ -417,7 +419,7 @@ def generar_npc(usuario_actual):
                     "content": f"Genera un NPC basado en: {idea}"
                 }
             ],
-            model="llama-3.1-8b-instant", # <--- MODELO ACTUALIZADO
+            model="openai/gpt-oss-20b",  # Modelo vigente en Groq
             response_format={"type": "json_object"} # <--- Mantiene el JSON perfecto
         )
 
@@ -697,13 +699,14 @@ def generar_imagen_preview(usuario_actual):
     GROQ_KEY = os.getenv('GROQ_API_KEY')
     HF_KEY = os.getenv('HUGGINGFACE_API_KEY')
     
-    if not GROQ_KEY or not HF_KEY:
-        return jsonify({"error": "La generación de imágenes no está configurada"}), 503
+    if not GROQ_KEY:
+        app.logger.warning("Sin GROQ_API_KEY; se usará el prompt original")
 
     art_prompt = npc_info # Valor por defecto
+    engine_imagen = None
 
     try:
-        # --- PASO 1: OPTIMIZAR PROMPT CON GROQ (LLAMA 3.1) ---
+        # --- PASO 1: OPTIMIZAR PROMPT CON GROQ ---
         try:
             client_groq = Groq(api_key=GROQ_KEY)
             chat_completion = client_groq.chat.completions.create(
@@ -717,35 +720,74 @@ def generar_imagen_preview(usuario_actual):
                         "content": f"Create an art prompt for: {npc_info}"
                     }
                 ],
-                model="llama-3.1-8b-instant",
+                model="openai/gpt-oss-20b",
             )
             art_prompt = chat_completion.choices[0].message.content.strip()
         except Exception:
             app.logger.warning("Falló la optimización del prompt; se usará el original")
 
-        # --- PASO 2: GENERAR IMAGEN CON FLUX (HUGGING FACE) ---
-        IMAGE_MODEL_URL = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
-        headers = {"Authorization": f"Bearer {HF_KEY}"}
-        
-        image_base64 = None
-        
-        # Intentos por si el modelo está cargando
-        for intento in range(3):
-            img_res = requests.post(IMAGE_MODEL_URL, headers=headers, json={"inputs": art_prompt}, timeout=60)
-            
-            if img_res.status_code == 200:
-                if len(img_res.content) > app.config["MAX_IMAGE_BYTES"]:
-                    return jsonify({"error": "La imagen generada supera el límite permitido"}), 502
-                image_base64 = base64.b64encode(img_res.content).decode('utf-8')
-                break
-            elif img_res.status_code in [503, 429]:
-                time.sleep(10)
-            else:
-                app.logger.warning("El proveedor de imágenes respondió con estado %s", img_res.status_code)
-                break
+        # --- PASO 2: GENERAR IMAGEN ---
+        # 2a. Hugging Face Inference Providers (requiere créditos en la cuenta).
+        image_bytes = None
+        if HF_KEY:
+            try:
+                img_res = requests.post(
+                    "https://router.huggingface.co/fal-ai/fal-ai/flux/schnell",
+                    headers={"Authorization": f"Bearer {HF_KEY}"},
+                    json={"prompt": art_prompt},
+                    timeout=90,
+                )
+                if img_res.status_code == 200:
+                    image_url = img_res.json()["images"][0]["url"]
+                    image_bytes = requests.get(image_url, timeout=90).content
+                    engine_imagen = "HF-Flux-Schnell"
+                else:
+                    app.logger.warning(
+                        "Hugging Face respondió con estado %s; se usará el proveedor de respaldo",
+                        img_res.status_code,
+                    )
+            except Exception:
+                app.logger.warning("Falló Hugging Face; se usará el proveedor de respaldo")
 
-        if not image_base64:
+        # 2b. Respaldo gratuito sin API key.
+        if not image_bytes:
+            pollinations_url = (
+                "https://image.pollinations.ai/prompt/"
+                f"{quote(art_prompt)}?width=512&height=512&nologo=true&seed={secrets.randbelow(2**31)}"
+            )
+            for intento in range(3):
+                img_res = requests.get(pollinations_url, timeout=120)
+                if img_res.status_code == 200:
+                    image_bytes = img_res.content
+                    engine_imagen = "Pollinations-Flux"
+                    break
+                if img_res.status_code == 402:
+                    app.logger.warning("El proveedor de respaldo alcanzó su límite gratuito")
+                    return jsonify({
+                        "error": "El generador de imágenes alcanzó su límite temporal. Intenta de nuevo en un minuto."
+                    }), 503
+                if img_res.status_code >= 500 and intento < 2:
+                    time.sleep(5)
+                    continue
+                app.logger.warning(
+                    "El proveedor de imágenes de respaldo respondió con estado %s",
+                    img_res.status_code,
+                )
+                return jsonify({"error": "El proveedor de imágenes no está disponible"}), 502
+
+        if not image_bytes:
             return jsonify({"error": "El proveedor de imágenes no está disponible"}), 502
+
+        # Normalizamos a PNG para respetar el contrato de guardado de assets.
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            buffer = io.BytesIO()
+            img.convert("RGB").save(buffer, format="PNG", optimize=True)
+            png_bytes = buffer.getvalue()
+
+        if len(png_bytes) > app.config["MAX_IMAGE_BYTES"]:
+            return jsonify({"error": "La imagen generada supera el límite permitido"}), 502
+
+        image_base64 = base64.b64encode(png_bytes).decode('utf-8')
 
         # --- PASO 3: GUARDAR LOG EN MONGODB ---
         mongo.db.logs_generacion.insert_one({
@@ -753,8 +795,8 @@ def generar_imagen_preview(usuario_actual):
             "prompt_original": npc_info,
             "art_prompt": art_prompt,
             "fecha": datetime.now(timezone.utc),
-            "engine_texto": "Groq-Llama-3.1",
-            "engine_imagen": "HF-Flux-Schnell"
+            "engine_texto": "Groq-gpt-oss-20b",
+            "engine_imagen": engine_imagen
         })
 
         return jsonify({
