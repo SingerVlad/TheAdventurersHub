@@ -249,5 +249,114 @@ class AssetSyncTests(unittest.TestCase):
         assets.delete_one.assert_called_once_with({"_id": asset_id})
 
 
+    def test_vincular_rollback_si_falla_copia(self):
+        asset_id = ObjectId()
+        campana_id = ObjectId()
+        uid = self.user_id
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "personal" / str(uid)).mkdir(parents=True)
+            (root / "personal" / str(uid) / "npc.png").write_bytes(PNG_MAGIC)
+            asset = {
+                "_id": asset_id,
+                "usuario_id": uid,
+                "tipo": "NPC",
+                "campana_id": None,
+                "estado_aprobacion": "Aprobado",
+                "file_path": f"personal/{uid}/npc.png",
+            }
+            assets = MagicMock()
+            assets.find_one.return_value = asset
+            assets.find.return_value = []
+            assets.find_one_and_update.side_effect = [
+                {**asset, "campana_id": campana_id, "estado_aprobacion": "Pendiente"},
+            ]
+            campanas = MagicMock()
+            campanas.find_one.return_value = {
+                "_id": campana_id,
+                "dm_id": uid,
+                "jugadores": [],
+            }
+            db = self.fake_db(assets=assets, campanas=campanas)
+            headers = self.auth()
+
+            with patch.object(application.mongo, "db", db), patch.object(
+                application, "FOUNDRY_DATA_PATH", root
+            ), patch.object(application.shutil, "copy2", side_effect=OSError("disco lleno")):
+                response = self.client.post(
+                    f"/api/assets/{asset_id}/vincular",
+                    json={"campana_id": str(campana_id)},
+                    headers=headers,
+                )
+
+            self.assertEqual(response.status_code, 500)
+            assets.update_one.assert_called_once_with(
+                {"_id": asset_id},
+                {
+                    "$set": {
+                        "campana_id": None,
+                        "estado_aprobacion": "Aprobado",
+                        "file_path": f"personal/{uid}/npc.png",
+                    }
+                },
+            )
+            self.assertFalse(list((root / str(campana_id)).glob("**/*.png")))
+
+    def test_vincular_rollback_si_un_retrato_no_se_reclama(self):
+        asset_id = ObjectId()
+        retrato_id = ObjectId()
+        campana_id = ObjectId()
+        uid = self.user_id
+        asset = {
+            "_id": asset_id,
+            "usuario_id": uid,
+            "tipo": "NPC",
+            "campana_id": None,
+            "estado_aprobacion": "Aprobado",
+        }
+        retrato = {
+            "_id": retrato_id,
+            "usuario_id": uid,
+            "tipo": "Retrato",
+            "npc_id": asset_id,
+            "campana_id": None,
+            "estado_aprobacion": "Aprobado",
+        }
+        assets = MagicMock()
+        assets.find_one.return_value = asset
+        assets.find.return_value = [retrato]
+        assets.find_one_and_update.side_effect = [
+            {**asset, "campana_id": campana_id, "estado_aprobacion": "Pendiente"},
+            None,
+        ]
+        campanas = MagicMock()
+        campanas.find_one.return_value = {
+            "_id": campana_id,
+            "dm_id": uid,
+            "jugadores": [],
+        }
+        headers = self.auth()
+
+        with patch.object(application.mongo, "db", self.fake_db(assets=assets, campanas=campanas)):
+            response = self.client.post(
+                f"/api/assets/{asset_id}/vincular",
+                json={"campana_id": str(campana_id)},
+                headers=headers,
+            )
+
+        self.assertEqual(response.status_code, 409)
+        assets.update_one.assert_called_once_with(
+            {"_id": asset_id},
+            {
+                "$set": {
+                    "campana_id": None,
+                    "estado_aprobacion": "Aprobado",
+                    "file_path": None,
+                }
+            },
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

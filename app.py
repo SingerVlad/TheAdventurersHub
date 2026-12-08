@@ -152,6 +152,17 @@ def resolve_asset_file(file_path):
     return candidate if candidate.is_file() else None
 
 
+class _VinculacionEnConflicto(Exception):
+    """El recurso o un retrato vinculado ya fue reclamado por otra solicitud."""
+
+
+def _revertir_vinculacion(cambios):
+    for item_id, anterior, destino in cambios:
+        mongo.db.assets.update_one({"_id": item_id}, {"$set": anterior})
+        if destino and destino.exists():
+            destino.unlink()
+
+
 
 # 3. RUTAS DE AUTENTICACIÓN
 @app.route('/api/registro', methods=['POST'])
@@ -275,43 +286,39 @@ def obtener_perfil(usuario_actual):
     }), 200
 
 def preparar_indices():
-    """Crea los índices operativos antes de iniciar el servidor."""
+    """Prepara índices únicos y de consulta para las colecciones operativas."""
     campanas = mongo.db.campanas
     try:
-        mongo.db.assets.create_index([("npc_id", 1), ("campana_id", 1)])
-    except PyMongoError as error:
-        raise click.ClickException(
-            "No se pudo preparar el índice de assets. Revisa la conexión y los índices de MongoDB."
-        ) from error
-    try:
         indices = campanas.index_information()
-        if any(
+        indice_invitacion_valido = any(
             indice.get("key") == [("codigo_invitacion", 1)]
             and indice.get("unique")
             and not indice.get("sparse")
             and not indice.get("partialFilterExpression")
             for indice in indices.values()
-        ):
-            return
+        )
+        if not indice_invitacion_valido:
+            duplicados = campanas.aggregate([
+                {"$group": {"_id": "$codigo_invitacion", "cantidad": {"$sum": 1}}},
+                {"$match": {"cantidad": {"$gt": 1}}},
+                {"$limit": 1},
+            ])
+            if next(duplicados, None) is not None:
+                raise click.ClickException(
+                    "Hay códigos de invitación duplicados o varias campañas sin código. "
+                    "Corrige esos registros antes de iniciar el servidor."
+                )
+            campanas.create_index("codigo_invitacion", unique=True)
 
-        duplicados = campanas.aggregate([
-            {"$group": {"_id": "$codigo_invitacion", "cantidad": {"$sum": 1}}},
-            {"$match": {"cantidad": {"$gt": 1}}},
-            {"$limit": 1},
-        ])
-        if next(duplicados, None) is not None:
-            raise click.ClickException(
-                "Hay códigos de invitación duplicados o varias campañas sin código. "
-                "Corrige esos registros antes de iniciar el servidor."
-            )
-        campanas.create_index("codigo_invitacion", unique=True)
+        # Índice para las consultas por retratos vinculados a un NPC.
+        mongo.db.assets.create_index([("npc_id", 1), ("campana_id", 1)])
     except DuplicateKeyError as error:
         raise click.ClickException(
             "MongoDB encontró códigos de invitación duplicados al crear el índice."
         ) from error
     except PyMongoError as error:
         raise click.ClickException(
-            "No se pudo preparar el índice de invitaciones. Revisa la conexión y los índices de MongoDB."
+            "No se pudieron preparar los índices. Revisa la conexión y los índices de MongoDB."
         ) from error
 
 
@@ -758,29 +765,32 @@ def vincular_asset(usuario_actual, asset_id):
             if not reclamado:
                 if item is asset:
                     return jsonify({"error": "El recurso ya está siendo vinculado"}), 409
-                continue
+                raise _VinculacionEnConflicto()
 
             nuevo_path = None
             destino = None
+            # El reclamo ya es reversible: se registra antes de tocar el disco.
+            cambios.append((item["_id"], anterior, None))
             if reclamado.get("file_path"):
                 origen = resolve_asset_file(reclamado["file_path"])
                 if origen:
                     relativo = Path(campaign_dir) / str(usuario_actual["_id"]) / f"{uuid.uuid4().hex}.png"
-                    destino = (FOUNDRY_DATA_PATH / relativo).resolve()
-                    destino.relative_to(FOUNDRY_DATA_PATH)
+                    candidato = (FOUNDRY_DATA_PATH / relativo).resolve()
+                    candidato.relative_to(FOUNDRY_DATA_PATH)
+                    destino = candidato
+                    cambios[-1] = (item["_id"], anterior, destino)
                     destino.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(origen, destino)
                     nuevo_path = relativo.as_posix()
-            cambios.append((item["_id"], anterior, destino))
             if nuevo_path:
                 mongo.db.assets.update_one(
                     {"_id": item["_id"]}, {"$set": {"file_path": nuevo_path}}
                 )
+    except _VinculacionEnConflicto:
+        _revertir_vinculacion(cambios)
+        return jsonify({"error": "El recurso o un retrato vinculado ya están siendo vinculados"}), 409
     except Exception:
-        for item_id, anterior, destino in cambios:
-            mongo.db.assets.update_one({"_id": item_id}, {"$set": anterior})
-            if destino and destino.exists():
-                destino.unlink()
+        _revertir_vinculacion(cambios)
         app.logger.exception("No se pudo vincular el asset a la campaña")
         return jsonify({"error": "No se pudo vincular el recurso a la campaña"}), 500
 
