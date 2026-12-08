@@ -61,10 +61,10 @@ La [verificación de integridad referencial](docs/data-integrity.md) explica el 
 |                            | Red Docker: "app"                    |               |
 |                            v                                      |               |
 |  +----------------------------------------------------+    +------+------------+  |
-|  | backend (python:3.12-slim + Gunicorn 23 :5000)     |    | Volumen Docker    |  |
-|  | - Flask 3.1 (app.py + backend/app/{auth,pagos})    |<-->| foundry_assets    |  |
-|  | - CLI arranque: flask --app app preparar-indices   |    | (/data/foundry/   |  |
-|  | - FS read_only: true | usuario sin privilegios app |    |  imports/*.png)   |  |
+|  | backend (python:3.12-slim + Gunicorn 23 :5000)     |    | Bind mount host   |  |
+|  | - Flask 3.1 (app.py + backend/app/{auth,pagos})    |<-->| FOUNDRY_DATA_HOST |  |
+|  | - CLI arranque: flask --app app preparar-indices   |    | _PATH (/data/     |  |
+|  | - FS read_only: true | usuario sin privilegios app |    | foundry/imports)  |  |
 |  +------------+----------------------------+----------+    +-------------------+  |
 |               | Red interna aislada: "data"|                                      |
 |               | (internal: true)           | Salida HTTPS (:443) bajo demanda     |
@@ -324,7 +324,8 @@ Los índices de `usuarios`, `rate_limits`, `ordenes` y `transacciones_pago` son 
 | `COOKIE_SECURE` | No | `false` | Fuerza atributo `Secure` en la cookie `access_token` (`true` bajo HTTPS). |
 | `COOKIE_SAMESITE` | No | `Lax` | Política `SameSite` de la cookie JWT (`Strict`, `Lax` o `None`). |
 | `TRUST_PROXY_COUNT` | No | `0` (`1` en Compose) | Saltos de proxy confiables para `ProxyFix` (`compose.yaml` fija `1` detrás de Nginx). |
-| `FOUNDRY_DATA_PATH` | No | `./var/foundry/imports` | Carpeta raíz de retratos PNG en modo local (`compose.yaml` monta `/data/foundry/imports`). |
+| `FOUNDRY_DATA_PATH` | No | `./var/foundry/imports` | Carpeta raíz de retratos PNG dentro del contenedor (`/data/foundry/imports`) o en modo local (`./var/foundry/imports`). Los archivos se organizan como `<nombre_campana\|personal>/<username>/<nombre_npc>.png`. |
+| `FOUNDRY_DATA_HOST_PATH` | No | `./var/foundry` | Carpeta del host que Compose monta en `/data/foundry`. En producción apúntala a una subcarpeta de `Data` de Foundry VTT (por ejemplo `.../Data/assets/adventurers-hub`) para que Foundry vea los retratos. |
 | `VITE_FOUNDRY_URL` | No | `http://localhost:30000` | URL del servidor Foundry VTT abierta desde el botón `ABRIR FOUNDRY VTT` (build-arg de Vite). |
 | `GROQ_API_KEY` | Opcional | *(vacío o `gsk_...`)* | Llave de Groq para generación de NPCs (`npc-rapido`) y optimización de prompts artísticos. |
 | `HUGGINGFACE_API_KEY` | Opcional | *(vacío o `hf_...`)* | Token de Hugging Face Inference para generar retratos PNG con `FLUX.1-schnell`. |
@@ -336,6 +337,8 @@ Los índices de `usuarios`, `rate_limits`, `ordenes` y `transacciones_pago` son 
 | `FLOW_RETURN_URL` | No* | Vacío o `http://localhost:8080/api/pagos/flow/retorno` | URL a la que Flow redirige el navegador tras pagar. *Si se deja vacía, Compose usa `:8080` y Flask directo usa `:5000`.* **En Docker nunca uses `:5000`.** |
 | `FLOW_CONFIRMATION_URL` | No* | Vacío o URL de túnel HTTPS (`https://.../api/pagos/flow/confirmacion`) | URL del webhook servidor-a-servidor de Flow. Para recibir webhooks reales desde Internet en local, apunta aquí tu túnel HTTPS hacia el puerto `8080`. |
 | `FRONTEND_PUBLIC_URL` | No* | Vacío o `http://localhost:8080` | URL base a la que `/api/pagos/flow/retorno` redirige (`303`) al usuario. *En Docker debe apuntar a `:8080` (no a `:5173`).* |
+
+> **Carpeta de retratos y Foundry VTT:** `compose.yaml` monta `${FOUNDRY_DATA_HOST_PATH:-./var/foundry}` en `/data/foundry`. Para que Foundry vea los PNG, define `FOUNDRY_DATA_HOST_PATH` como una subcarpeta de la carpeta `Data` de Foundry (por ejemplo `C:/FoundryVTT/Data/assets/adventurers-hub`). En Linux, la carpeta del host debe ser escribible por el usuario `app` del contenedor; en Docker Desktop para Windows/macOS la traducción de permisos es automática.
 
 ### 7.3 Arranque con Docker Compose (Recomendado)
 
@@ -424,7 +427,7 @@ Todas las rutas mutadoras (`POST`, `PUT`, `DELETE`) autenticadas mediante la coo
 | `GET` | `/api/assets` | Sí | No | — | Propietario (`usuario_id`). Lista recursos propios de la galería personal (`Tus Crónicas`) con `npc_id`, `campana_id` y estado. |
 | `GET` | `/api/assets/<asset_id>/file` | Sí | No | — | Dueño (personal), **DM** (todos los de su campaña) o **Jugador** (solo `Aprobado` de su campaña). Sirve el PNG. |
 | `POST` | `/api/assets/<asset_id>/moderacion` | Sí | **Sí** | — | **Exclusivo DM (`dm_id`)** de la campaña asociada. Actualiza `estado_aprobacion` a `Aprobado` o `Rechazado` y lo propaga a los retratos del NPC. |
-| `POST` | `/api/assets/<asset_id>/vincular` | Sí | **Sí** | `30 / hora` (Usuario) | **Dueño** del recurso. Mueve un recurso personal (junto con sus retratos vinculados) a la carpeta `<campana_id>/<usuario_id>/` de `FOUNDRY_DATA_PATH` y lo deja `Pendiente`. |
+| `POST` | `/api/assets/<asset_id>/vincular` | Sí | **Sí** | `30 / hora` (Usuario) | **Dueño** del recurso. Mueve un recurso personal (junto con sus retratos vinculados) a la carpeta `<nombre_campana>/<username>/` de `FOUNDRY_DATA_PATH` y lo deja `Pendiente`. |
 | `DELETE` | `/api/assets/<asset_id>` | Sí | **Sí** | — | **Exclusivo creador (`usuario_id`)** del asset. *Hard delete* en MongoDB + borrado físico del PNG en disco; elimina también los retratos vinculados al NPC. |
 
 ### 8.4 Laboratorio de IA y Diagnóstico (`app.py`)
@@ -498,7 +501,7 @@ Siguiendo la auditoría normativa aprobada por el Product Owner (`docs/po/alcanc
 | **`GAP-02`** | **Enforcement de suscripción activa:** Aunque `usuarios.suscripcion_activa_hasta` y `es_suscriptor_activo` se calculan y persisten, `/api/ia/npc-rapido` y `/api/ia/generar-imagen` aún aplican la misma cuota por hora sin diferenciar cuenta gratuita vs. suscriptor activo. | Aplicar verificación de `es_suscriptor_activo` / cuotas en `/api/ia/*`. |
 | **`GAP-03`** | **Insignia visual de rol en tablero:** `GET /api/campanas` retorna `"rol": "DM" \| "Jugador"`, mientras `CampaignCard.jsx` evalúa `campaign.mi_rol === 'DM'`, mostrando etiqueta `JUGADOR` en la tarjeta del tablero (el código de invitación sí se muestra/oculta bien). | Ajustar propiedad a `campaign.rol` en `CampaignCard.jsx`. |
 | **`GAP-04`** | **Ruta legada duplicada `/api/perfil`:** `app.py` (línea 260) conserva una función `@app.route('/api/perfil')` ensombrecida por `auth_bp` (`backend/app/auth/routes.py`). | Retirar la definición muerta en `app.py`. |
-| **`GAP-05`** | **Volumen `foundry_assets` aislado del host:** En `compose.yaml` los PNG se guardan en el volumen administrado `foundry_assets:/data/foundry` con nombres UUID, requiriendo documentar/parametrizar un *bind mount* hacia la carpeta `Data` de Foundry VTT en el host. | Parametrización de volumen compartido y evidencia E2E con Foundry VTT real. |
+| **`GAP-05`** | **Bind mount hacia Foundry parametrizado:** `compose.yaml` monta `${FOUNDRY_DATA_HOST_PATH:-./var/foundry}:/data/foundry`; para operar con Foundry VTT define `FOUNDRY_DATA_HOST_PATH` como una subcarpeta de `Data` visible por el proceso Foundry. Los nombres UUID siguen dificultando ubicarlos a mano en el explorador de Foundry. | Falta evidencia E2E con una instancia real de Foundry VTT. |
 | **`GAP-06`** | **Respaldo manual offline en UI:** Los endpoints `POST /api/assets` y `POST /api/assets/guardar-imagen` aceptan carga directa sin IA, pero `IALab.jsx` solo habilita guardar tras invocar primero a Groq. | Agregar formulario manual de NPC / subida local de PNG para operación 100% sin Internet. |
 | **`GAP-07`** | **Auto-aprobación y purga por el DM:** Los recursos subidos por el propio DM a su campaña nacen como `"Pendiente"`, y `DELETE /api/assets/<id>` solo autoriza al creador `usuario_id` (el DM aún no puede purgar un aporte rechazado de otro jugador). | Permitir auto-aprobación al DM creador y purga/desvinculación en su campaña. |
 | **`GAP-08`** | **Restricción de `/api/ia/diagnostico` y rol Admin:** `GET /api/ia/diagnostico` exige `@token_required` pero no restringe aún a un `rol_sistema == "admin"`, ni existe colección global de `reportes`. | Incorporar control RBAC de administrador sobre diagnóstico y moderación global. |
