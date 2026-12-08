@@ -47,6 +47,7 @@ export default function CampaignDetails({ campanaId, onBack }) {
   if (loading) return <div className="p-20 text-center animate-pulse text-fantasy-gold">Consultando los oráculos...</div>;
 
   // Los retratos vinculados se muestran dentro de la tarjeta de su NPC.
+  // Si un NPC tuviera varios retratos vinculados, se muestra el último registrado.
   const retratosPorNpc = {};
   data.assets.forEach((a) => {
     if (a.npc_id) retratosPorNpc[a.npc_id] = a;

@@ -48,6 +48,7 @@ export default function Gallery() {
   };
 
   // Filtrado lógico: los retratos vinculados se muestran dentro de su NPC.
+  // Si un NPC tuviera varios retratos vinculados, se muestra el último registrado.
   const retratosPorNpc = {};
   assets.forEach((a) => {
     if (a.npc_id) retratosPorNpc[a.npc_id] = a;

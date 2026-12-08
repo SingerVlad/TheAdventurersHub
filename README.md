@@ -418,11 +418,12 @@ Todas las rutas mutadoras (`POST`, `PUT`, `DELETE`) autenticadas mediante la coo
 | Método | Ruta | Auth JWT | CSRF | Rate Limit | Rol Permitido / Descripción |
 | :---: | :--- | :---: | :---: | :---: | :--- |
 | `POST` | `/api/assets` | Sí | **Sí** | `30 / hora` (Usuario) | Autenticado (y miembro si indica `campana_id`). Guarda NPC/recurso ($\le 100\text{ KB}$); nace `Pendiente` en campaña. |
-| `POST` | `/api/assets/guardar-imagen` | Sí | **Sí** | `10 / hora` (Usuario) | Autenticado (y miembro si indica `campana_id`). Valida PNG real ($\le 5\text{ MB}$) y escribe en `FOUNDRY_DATA_PATH`. |
-| `GET` | `/api/assets` | Sí | No | — | Propietario (`usuario_id`). Lista recursos propios de la galería personal (`Tus Crónicas`). |
+| `POST` | `/api/assets/guardar-imagen` | Sí | **Sí** | `10 / hora` (Usuario) | Autenticado (y miembro si indica `campana_id`). Valida PNG real ($\le 5\text{ MB}$), acepta `npc_id` para vincular el retrato a un NPC propio y escribe en `FOUNDRY_DATA_PATH`. |
+| `GET` | `/api/assets` | Sí | No | — | Propietario (`usuario_id`). Lista recursos propios de la galería personal (`Tus Crónicas`) con `npc_id`, `campana_id` y estado. |
 | `GET` | `/api/assets/<asset_id>/file` | Sí | No | — | Dueño (personal), **DM** (todos los de su campaña) o **Jugador** (solo `Aprobado` de su campaña). Sirve el PNG. |
-| `POST` | `/api/assets/<asset_id>/moderacion` | Sí | **Sí** | — | **Exclusivo DM (`dm_id`)** de la campaña asociada. Actualiza `estado_aprobacion` a `Aprobado` o `Rechazado`. |
-| `DELETE` | `/api/assets/<asset_id>` | Sí | **Sí** | — | **Exclusivo creador (`usuario_id`)** del asset. *Hard delete* en MongoDB + borrado físico del PNG en disco. |
+| `POST` | `/api/assets/<asset_id>/moderacion` | Sí | **Sí** | — | **Exclusivo DM (`dm_id`)** de la campaña asociada. Actualiza `estado_aprobacion` a `Aprobado` o `Rechazado` y lo propaga a los retratos del NPC. |
+| `POST` | `/api/assets/<asset_id>/vincular` | Sí | **Sí** | `30 / hora` (Usuario) | **Dueño** del recurso. Mueve un recurso personal (junto con sus retratos vinculados) a la carpeta `<campana_id>/<usuario_id>/` de `FOUNDRY_DATA_PATH` y lo deja `Pendiente`. |
+| `DELETE` | `/api/assets/<asset_id>` | Sí | **Sí** | — | **Exclusivo creador (`usuario_id`)** del asset. *Hard delete* en MongoDB + borrado físico del PNG en disco; elimina también los retratos vinculados al NPC. |
 
 ### 8.4 Laboratorio de IA y Diagnóstico (`app.py`)
 

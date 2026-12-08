@@ -275,8 +275,14 @@ def obtener_perfil(usuario_actual):
     }), 200
 
 def preparar_indices():
-    """Crea el índice de invitaciones antes de iniciar el servidor."""
+    """Crea los índices operativos antes de iniciar el servidor."""
     campanas = mongo.db.campanas
+    try:
+        mongo.db.assets.create_index([("npc_id", 1), ("campana_id", 1)])
+    except PyMongoError as error:
+        raise click.ClickException(
+            "No se pudo preparar el índice de assets. Revisa la conexión y los índices de MongoDB."
+        ) from error
     try:
         indices = campanas.index_information()
         if any(
@@ -704,6 +710,8 @@ def vincular_asset(usuario_actual, asset_id):
         return jsonify({"error": "No tienes permiso para vincular este recurso"}), 403
     if asset.get("campana_id"):
         return jsonify({"error": "El recurso ya pertenece a una campaña"}), 409
+    if asset.get("npc_id"):
+        return jsonify({"error": "Vincula el NPC; su retrato se moverá con él"}), 409
 
     campana, es_dm, es_jugador = get_campaign_access(campana_id, usuario_actual["_id"])
     if not campana:
@@ -724,12 +732,6 @@ def vincular_asset(usuario_actual, asset_id):
     )
 
     campaign_dir = str(campana["_id"])
-    directorio_destino = (FOUNDRY_DATA_PATH / campaign_dir / str(usuario_actual["_id"])).resolve()
-    try:
-        directorio_destino.relative_to(FOUNDRY_DATA_PATH)
-    except ValueError:
-        return jsonify({"error": "Ruta de destino no válida"}), 400
-
     cambios = []
     try:
         for item in targets:
@@ -738,10 +740,30 @@ def vincular_asset(usuario_actual, asset_id):
                 "estado_aprobacion": item.get("estado_aprobacion"),
                 "file_path": item.get("file_path"),
             }
+            # Reclamo atómico: sólo una solicitud concurrente puede mover el recurso.
+            reclamado = mongo.db.assets.find_one_and_update(
+                {
+                    "_id": item["_id"],
+                    "usuario_id": usuario_actual["_id"],
+                    "campana_id": None,
+                },
+                {
+                    "$set": {
+                        "campana_id": campana["_id"],
+                        "estado_aprobacion": "Pendiente",
+                    }
+                },
+                return_document=ReturnDocument.AFTER,
+            )
+            if not reclamado:
+                if item is asset:
+                    return jsonify({"error": "El recurso ya está siendo vinculado"}), 409
+                continue
+
             nuevo_path = None
             destino = None
-            if item.get("file_path"):
-                origen = resolve_asset_file(item["file_path"])
+            if reclamado.get("file_path"):
+                origen = resolve_asset_file(reclamado["file_path"])
                 if origen:
                     relativo = Path(campaign_dir) / str(usuario_actual["_id"]) / f"{uuid.uuid4().hex}.png"
                     destino = (FOUNDRY_DATA_PATH / relativo).resolve()
@@ -749,11 +771,11 @@ def vincular_asset(usuario_actual, asset_id):
                     destino.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(origen, destino)
                     nuevo_path = relativo.as_posix()
-            actualizacion = {"campana_id": campana["_id"], "estado_aprobacion": "Pendiente"}
-            if nuevo_path:
-                actualizacion["file_path"] = nuevo_path
             cambios.append((item["_id"], anterior, destino))
-            mongo.db.assets.update_one({"_id": item["_id"]}, {"$set": actualizacion})
+            if nuevo_path:
+                mongo.db.assets.update_one(
+                    {"_id": item["_id"]}, {"$set": {"file_path": nuevo_path}}
+                )
     except Exception:
         for item_id, anterior, destino in cambios:
             mongo.db.assets.update_one({"_id": item_id}, {"$set": anterior})
@@ -763,9 +785,9 @@ def vincular_asset(usuario_actual, asset_id):
         return jsonify({"error": "No se pudo vincular el recurso a la campaña"}), 500
 
     # Una vez persistido el cambio, se elimina la copia personal.
-    for item in targets:
-        if item.get("file_path"):
-            origen = resolve_asset_file(item["file_path"])
+    for _, anterior, _ in cambios:
+        if anterior.get("file_path"):
+            origen = resolve_asset_file(anterior["file_path"])
             if origen:
                 try:
                     origen.unlink()
