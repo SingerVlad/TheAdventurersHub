@@ -4,6 +4,7 @@ import hmac
 import io
 import re
 import secrets
+import shutil
 import binascii
 from pathlib import Path
 from urllib.parse import quote
@@ -344,6 +345,12 @@ def crear_campana(usuario_actual):
             resultado = campanas.insert_one(nueva_campana.copy())
         except DuplicateKeyError:
             continue
+        try:
+            directorio_campana = (FOUNDRY_DATA_PATH / str(resultado.inserted_id)).resolve()
+            directorio_campana.relative_to(FOUNDRY_DATA_PATH)
+            directorio_campana.mkdir(parents=True, exist_ok=True)
+        except (OSError, ValueError):
+            app.logger.warning("No se pudo crear el directorio de datos de la campaña")
         return jsonify({
             "status": "success",
             "id": str(resultado.inserted_id),
@@ -565,7 +572,7 @@ def obtener_assets(usuario_actual):
             # 3. Construcción de la URL de imagen (si tiene path)
             url_imagen = None
             if file_path:
-                url_imagen = f"/assets/{a['_id']}/file"
+                url_imagen = f"/api/assets/{a['_id']}/file"
 
             # 4. Formatear el nombre para mostrar
             # Si hay info_npc usamos su nombre, si no, el prompt original o el nombre del archivo
@@ -583,7 +590,10 @@ def obtener_assets(usuario_actual):
                 "tipo": tipo,
                 "nombre": nombre_display,
                 "url": url_imagen,
-                "detalles": info_npc  
+                "detalles": info_npc,
+                "campana_id": str(a["campana_id"]) if a.get("campana_id") else None,
+                "npc_id": str(a["npc_id"]) if a.get("npc_id") else None,
+                "estado_aprobacion": a.get("estado_aprobacion", "Aprobado"),
             })
             
         return jsonify({
@@ -621,7 +631,17 @@ def eliminar_asset(usuario_actual, asset_id):
             if ruta_fisica:
                 ruta_fisica.unlink()
 
-        # 5. BORRADO EN BASE DE DATOS
+        # 5. BORRADO EN BASE DE DATOS (junto con los retratos vinculados al NPC)
+        vinculados = list(mongo.db.assets.find(
+            {"npc_id": asset_object_id, "usuario_id": asset["usuario_id"]}
+        ))
+        for vinculado in vinculados:
+            if vinculado.get('file_path'):
+                ruta_vinculada = resolve_asset_file(vinculado['file_path'])
+                if ruta_vinculada:
+                    ruta_vinculada.unlink()
+        if vinculados:
+            mongo.db.assets.delete_many({"_id": {"$in": [v["_id"] for v in vinculados]}})
         mongo.db.assets.delete_one({"_id": asset_object_id})
         
         return jsonify({
@@ -657,7 +677,107 @@ def moderar_asset(usuario_actual, asset_id):
     )
     if not result.matched_count:
         return jsonify({"error": "Recurso de campaña no encontrado"}), 404
+    # Propaga la decisión a los retratos vinculados al NPC aprobado/rechazado.
+    mongo.db.assets.update_many(
+        {"npc_id": asset_object_id, "campana_id": asset["campana_id"]},
+        {"$set": {"estado_aprobacion": estado}},
+    )
     return jsonify({"estado_aprobacion": estado}), 200
+
+
+@app.route('/api/assets/<asset_id>/vincular', methods=['POST'])
+@token_required
+@rate_limit("vincular-asset", limit=30, window_seconds=3600, authenticated=True)
+def vincular_asset(usuario_actual, asset_id):
+    datos = request.get_json(silent=True)
+    campana_id = datos.get("campana_id") if isinstance(datos, dict) else None
+    if not campana_id:
+        return jsonify({"error": "Falta la campaña de destino"}), 400
+
+    asset_object_id = parse_object_id(asset_id)
+    if asset_object_id is None:
+        return jsonify({"error": "Asset no encontrado"}), 404
+    asset = mongo.db.assets.find_one({"_id": asset_object_id})
+    if not asset:
+        return jsonify({"error": "Asset no encontrado"}), 404
+    if asset["usuario_id"] != usuario_actual["_id"]:
+        return jsonify({"error": "No tienes permiso para vincular este recurso"}), 403
+    if asset.get("campana_id"):
+        return jsonify({"error": "El recurso ya pertenece a una campaña"}), 409
+
+    campana, es_dm, es_jugador = get_campaign_access(campana_id, usuario_actual["_id"])
+    if not campana:
+        return jsonify({"error": "Campaña no encontrada"}), 404
+    if not (es_dm or es_jugador):
+        return jsonify({"error": "No tienes permiso para usar esta campaña"}), 403
+
+    # El asset personal se mueve junto con los retratos que tenga vinculados.
+    targets = [asset]
+    targets.extend(
+        mongo.db.assets.find(
+            {
+                "npc_id": asset_object_id,
+                "usuario_id": usuario_actual["_id"],
+                "campana_id": None,
+            }
+        )
+    )
+
+    campaign_dir = str(campana["_id"])
+    directorio_destino = (FOUNDRY_DATA_PATH / campaign_dir / str(usuario_actual["_id"])).resolve()
+    try:
+        directorio_destino.relative_to(FOUNDRY_DATA_PATH)
+    except ValueError:
+        return jsonify({"error": "Ruta de destino no válida"}), 400
+
+    cambios = []
+    try:
+        for item in targets:
+            anterior = {
+                "campana_id": item.get("campana_id"),
+                "estado_aprobacion": item.get("estado_aprobacion"),
+                "file_path": item.get("file_path"),
+            }
+            nuevo_path = None
+            destino = None
+            if item.get("file_path"):
+                origen = resolve_asset_file(item["file_path"])
+                if origen:
+                    relativo = Path(campaign_dir) / str(usuario_actual["_id"]) / f"{uuid.uuid4().hex}.png"
+                    destino = (FOUNDRY_DATA_PATH / relativo).resolve()
+                    destino.relative_to(FOUNDRY_DATA_PATH)
+                    destino.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(origen, destino)
+                    nuevo_path = relativo.as_posix()
+            actualizacion = {"campana_id": campana["_id"], "estado_aprobacion": "Pendiente"}
+            if nuevo_path:
+                actualizacion["file_path"] = nuevo_path
+            cambios.append((item["_id"], anterior, destino))
+            mongo.db.assets.update_one({"_id": item["_id"]}, {"$set": actualizacion})
+    except Exception:
+        for item_id, anterior, destino in cambios:
+            mongo.db.assets.update_one({"_id": item_id}, {"$set": anterior})
+            if destino and destino.exists():
+                destino.unlink()
+        app.logger.exception("No se pudo vincular el asset a la campaña")
+        return jsonify({"error": "No se pudo vincular el recurso a la campaña"}), 500
+
+    # Una vez persistido el cambio, se elimina la copia personal.
+    for item in targets:
+        if item.get("file_path"):
+            origen = resolve_asset_file(item["file_path"])
+            if origen:
+                try:
+                    origen.unlink()
+                except OSError:
+                    app.logger.warning("No se pudo eliminar el archivo personal tras vincular")
+
+    return jsonify({
+        "status": "success",
+        "mensaje": "Recurso vinculado a la campaña",
+        "asset_id": str(asset_object_id),
+        "campana_id": str(campana["_id"]),
+    }), 200
 
 
 @app.route('/api/assets/<asset_id>/file', methods=['GET'])
@@ -842,6 +962,22 @@ def confirmar_guardado_imagen(usuario_actual):
             return jsonify({"error": "No tienes permiso para usar esta campaña"}), 403
         campana_object_id = campana["_id"]
 
+    npc_id = datos.get("npc_id")
+    npc_object_id = None
+    if npc_id:
+        npc_object_id = parse_object_id(npc_id)
+        if npc_object_id is None:
+            return jsonify({"error": "El NPC indicado no es válido"}), 400
+        npc_asset = mongo.db.assets.find_one(
+            {"_id": npc_object_id, "usuario_id": usuario_actual["_id"]}
+        )
+        if not npc_asset:
+            return jsonify({"error": "El NPC indicado no existe"}), 404
+        if npc_asset.get("tipo") != "NPC":
+            return jsonify({"error": "El recurso indicado no es un NPC"}), 400
+        if npc_asset.get("campana_id") != campana_object_id:
+            return jsonify({"error": "El NPC y el retrato deben pertenecer a la misma campaña"}), 400
+
     nombre_npc = datos.get("nombre_npc", "Personaje")
     if not isinstance(nombre_npc, str):
         nombre_npc = "Personaje"
@@ -865,6 +1001,7 @@ def confirmar_guardado_imagen(usuario_actual):
             "estado_aprobacion": "Pendiente" if campana_object_id else "Aprobado",
             "fecha_creacion": datetime.now(timezone.utc),
             "campana_id": campana_object_id,
+            "npc_id": npc_object_id,
         }
         result = mongo.db.assets.insert_one(nuevo_asset)
         return jsonify({
@@ -975,7 +1112,8 @@ def obtener_detalle_campana(usuario_actual, campana_id):
                 "tipo": a.get('tipo'),
                 "nombre": nombre_limpio,
                 "estado_aprobacion": a.get("estado_aprobacion", "Pendiente"),
-                "url": f"/assets/{a['_id']}/file" if a.get('file_path') else None
+                "npc_id": str(a["npc_id"]) if a.get("npc_id") else None,
+                "url": f"/api/assets/{a['_id']}/file" if a.get('file_path') else None
             })
 
         return jsonify({

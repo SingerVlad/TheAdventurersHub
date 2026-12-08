@@ -99,29 +99,40 @@ export default function IALab() {
   };
 
   const guardarTodo = async () => {
+  let npcAssetId = null;
+  let imagenGuardada = false;
   try {
-    // 1. Guardar el texto (Esto ya lo hacías)
-    await api.post('/assets', {
+    // 1. Guardar el NPC y recuperar su identificador.
+    const npcRes = await api.post('/assets', {
       tipo: 'NPC',
       contenido: result,
       campana_id: selectedCampana || null
     });
+    npcAssetId = npcRes.data.asset_id;
 
-    // 2. Guardar la imagen (AQUÍ ESTÁ EL CAMBIO)
+    // 2. Guardar la imagen vinculada al NPC recién creado.
     if (imagePreview) {
       await api.post('/assets/guardar-imagen', {
         image_b64: imagePreview,
         nombre_npc: result.nombre,
         prompt_usado: result.personalidad,
-        // --- ENVIAMOS EL ID PARA QUE APAREZCA EN LA AVENTURA ---
+        // --- VINCULAMOS EL RETRATO AL NPC ---
+        npc_id: npcAssetId,
         campana_id: selectedCampana || null 
       });
+      imagenGuardada = true;
     }
     
     setIsSaved(true);
-    alert("¡Sincronización completa! El NPC y su retrato ya están en tu campaña.");
+    alert(imagenGuardada
+      ? "El NPC y su retrato se guardaron correctamente."
+      : "El NPC se guardó correctamente.");
   } catch (err) {
-    alert("Error en la sincronización: " + (err.response?.data?.error || err.message));
+    // Si el retrato falla, deshacemos el NPC para no dejar un registro huérfano.
+    if (npcAssetId && !imagenGuardada) {
+      try { await api.delete(`/assets/${npcAssetId}`); } catch { /* sin rollback disponible */ }
+    }
+    alert("Error al guardar: " + (err.response?.data?.error || err.message));
   }
 };
 
