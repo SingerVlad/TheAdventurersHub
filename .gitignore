@@ -23,5 +23,8 @@ build/
 *.sqlite3
 *.sqbpro
 
+# Datos locales de Foundry VTT (bind mount por defecto de Compose)
+var/
+
 # Herramientas de IA y editores
 .aider*
